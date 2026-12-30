@@ -98,6 +98,16 @@ enum ReceiptReader {
         return out
     }
 
+    #if DEBUG
+    /// Antall tekstbiter hver lesing finner. Brukes av testene for å se hvor det svikter.
+    static func diagnose(_ image: UIImage) -> String {
+        guard let cg = image.cgImage else { return "uten bilde" }
+        let flat = flattenPaper(image).cgImage ?? cg
+        func n(_ i: CGImage?) -> Int { i.map { recognize($0).count } ?? -1 }
+        return "\(cg.width)x\(cg.height) hel \(n(cg)), papir \(flat.width)x\(flat.height) \(n(flat)), kontrast \(n(enhanced(cg))), smal \(n(squeezed(cg))), deler \(tiles(cg).count), skarp \(n(sharpened(cg)))"
+    }
+    #endif
+
     // MARK: Bildebehandling
 
     private static func render(_ i: CIImage) -> CGImage? { ci.createCGImage(i, from: i.extent.integral) }

@@ -32,13 +32,18 @@ struct ParsedReceipt {
     /// Det appen må spørre brukeren om før den stoler på svaret.
     var doubts: [Doubt] = []
     var passes = 1
+    /// Varer der raden med antall ikke lot seg lese.
+    var unclear: Set<UUID> = []
 
     var lineSum: Ore { lines.reduce(0) { $0 + $1.total } }
-    var balances: Bool { total != nil && !lines.isEmpty && abs(lineSum - total!) <= 100 }
+    /// Varene blir summen. Kontantbeløp kan være avrundet til hele kroner.
+    var balances: Bool { exact || (total != nil && !lines.isEmpty && total! % 100 == 0 && abs(lineSum - total!) <= 50) }
+    /// Varene blir summen på øret. Da er alle beløpene bevist.
+    var exact: Bool { total != nil && !lines.isEmpty && abs(lineSum - total!) <= 1 }
 
     /// Hvor sikker lesingen er. Brukes til å velge det beste av flere forsøk.
     var score: Int {
-        (balances ? 100 : 0) + min(lines.count, 40) * 2 + (store != nil ? 10 : 0) + (date != nil ? 10 : 0)
+        (balances ? 100 : 0) + (exact ? 30 : 0) + min(lines.count, 40) * 2 + (store != nil ? 10 : 0) + (date != nil ? 10 : 0)
             + (total != nil ? 15 : 0) + (invoice?.kid != nil ? 5 : 0) + (invoice?.due != nil ? 5 : 0)
     }
 }
@@ -67,7 +72,7 @@ enum ReceiptParser {
         var out: [TextRow] = []
         for page in Set(fragments.map(\.page)).sorted() {
             let frags = fragments.filter { $0.page == page }.map { f -> TextFragment in
-                var g = f; g.text = fixDigits(TextTools.clean(f.text)); return g
+                var g = f; g.text = denoise(fixDigits(TextTools.clean(f.text))); return g
             }.filter { !$0.text.isEmpty }
             guard !frags.isEmpty else { continue }
             let slopes = frags.filter { $0.box.w > 0.15 }.map(\.slope).sorted()
@@ -116,6 +121,42 @@ enum ReceiptParser {
         return t
     }
 
+    private static let unitWords = "(?:stk|st|kg|hg|gr|ltr|pk|pak|rl|rull|pos|par|boks|plt|sett|timer|time)"
+
+    /// Fjerner prikker og streker som kommer av støv, bretter og dårlig papir, ikke av skriften.
+    static func denoise(_ s: String) -> String {
+        var t = String(s.map { "•·●▪■°˙¨\"'`“”„‘~_¤".contains($0) ? " " : $0 })
+        t = Rx.replace(#"^[\s.,:;|*!-]+(?=[\p{L}])"#, in: t, with: "")
+        t = Rx.replace(#"^[\s.,:;|*!]+(?=[-\d])"#, in: t, with: "")
+        // «592.,90», «592;90», «668:00», «431., 10»
+        t = Rx.replace(#"(?<=\d)\s?(?:[.,;:]\s?){2}(?=\d{2}[\s.,:;]*$)"#, in: t, with: ",")
+        t = Rx.replace(#"(?<=\d);\s?(?=\d{2}(?!\d))"#, in: t, with: ",")
+        t = Rx.replace(#"(?<=\d{3}):(?=\d{2}[\s.,:;]*$)"#, in: t, with: ",")
+        // «5. stk x.32,90», «4.STK, à: 329,00», «12 STK a 9,90»
+        t = Rx.replace(#"(?<=\d)\s*[.,:;]+\s*(?="# + unitWords + #"\b)"#, in: t, with: " ")
+        t = Rx.replace(#"\b("# + unitWords + #")\s*[.,:;]*\s*(x|à|á|a|@|\*)\s*[.,:;]*\s*(?=\d)"#, in: t, with: "$1 $2 ")
+        // «12 SIK à 44,90», «5tk x 34,90»
+        t = Rx.replace(#"^(\d{1,3})\s?(?!"# + unitWords + #"\b)\p{L}{2,3}\s+(x|à)\s+(?=\d+[,.]\d{2})"#, in: t, with: "$1 stk $2 ")
+        t = Rx.replace(#"\b("# + unitWords + #") [aá] (?=\d)"#, in: t, with: "$1 à ")
+        t = Rx.replace(#"(?<=\d)\s+x\s*[.,:;]+\s*(?=\d)"#, in: t, with: " x ")
+        t = Rx.replace(#"(?<=[\d\p{L}%])[\s.,:;|!]+$"#, in: t, with: "")
+        t = Rx.replace(#"\s+"#, in: t, with: " ").trimmingCharacters(in: .whitespaces)
+        guard t.contains(where: { $0.isLetter || $0.isNumber || $0 == "-" }) else { return "" }
+        return fixKeyword(t)
+    }
+
+    /// «TOTALI», «SỤM» og «BankAxępt» er ord appen må kjenne igjen selv om en bokstav er feil.
+    private static func fixKeyword(_ s: String) -> String {
+        guard let first = s.split(separator: " ").first.map(String.init), first.count >= 3 else { return s }
+        let w = first.folding(options: .diacriticInsensitive, locale: nil).lowercased().trimmingCharacters(in: .punctuationCharacters)
+        var fixed: String?
+        if w == "sum" || w == "5um" || w == "surn" { fixed = "SUM" }
+        else if (5...7).contains(w.count), w.hasPrefix("t") || w.hasPrefix("i"), TextTools.distance(w, "total", limit: 1) <= 1 || TextTools.distance(w, "totalt", limit: 1) <= 1 { fixed = w.count == 5 ? "TOTAL" : "TOTALT" }
+        else if w.count >= 7, TextTools.distance(w, "bankaxept", limit: 2) <= 2 { fixed = "BankAxept" }
+        guard let fixed else { return s }
+        return fixed + s.dropFirst(first.count)
+    }
+
     static func amount(_ s: String) -> Ore? {
         var t = s.replacingOccurrences(of: " ", with: "")
         if t.hasSuffix(",-") { t = String(t.dropLast(2)) + ",00" }
@@ -142,11 +183,12 @@ enum ReceiptParser {
             var frags: [TextFragment] = []
             for part in Rx.all(#"\S+(?: \S+)*"#, in: l) {
                 let at = l.range(of: part[0]).map { l.distance(from: l.startIndex, to: $0.lowerBound) } ?? 0
-                frags.append(TextFragment(text: fixDigits(TextTools.clean(part[0])),
+                frags.append(TextFragment(text: denoise(fixDigits(TextTools.clean(part[0]))),
                                           box: Box(x: Double(at) / total, y: Double(i) / Double(lines.count),
                                                    w: Double(part[0].count) / total, h: 0.8 / Double(lines.count))))
             }
-            rows.append(TextRow(fragments: frags, page: 0, y: Double(i)))
+            frags.removeAll { $0.text.isEmpty }
+            if !frags.isEmpty { rows.append(TextRow(fragments: frags, page: 0, y: Double(i))) }
         }
         return parse(rows: rows, now: now)
     }
@@ -167,10 +209,15 @@ enum ReceiptParser {
             out.lines = lines
             out.total = findTotal(rows, lineSum: out.lineSum, from: end)
             repair(&out)
+            out.unclear = unclearQuantities(rows, lines: out.lines, end: end)
             out.date = findDate(texts, now: now)
         }
         out.vat = findVAT(texts, total: out.total)
-        if out.store == nil { out.store = guessStore(head) }
+        if out.store == nil {
+            // Navnet står over varene, så ingen varelinje kan bli butikk.
+            let top = out.kind == .receipt ? head.firstIndex { !Rx.all(money, in: $0).isEmpty } ?? head.count : head.count
+            out.store = guessStore(Array(head.prefix(top)))
+        }
         if known == nil {
             let groups = out.lines.compactMap { Catalog.classify($0.name) }
             out.storeType = out.kind == .invoice && groups.isEmpty ? .tjeneste : Catalog.storeType(fromGroups: groups)
@@ -362,7 +409,7 @@ enum ReceiptParser {
             }
             if it.total == nil && Rx.test(#"rabatt|avslag|^-?\s?\d{1,2}\s?%$"#, low) { continue }
 
-            if hasName(it.name) {
+            if hasName(it.name) && !(onlyAmounts(it.name) && (pending != nil || !lines.isEmpty)) {
                 if let t = it.total {
                     add(it, name: it.name, ean: it.ean, total: t, row: row)
                 } else if let q = it.quantity, let p = it.price {
@@ -405,6 +452,23 @@ enum ReceiptParser {
             }
         }
         return (lines, end)
+    }
+
+    /// Rader som ligner «5 stk x 32,90», men som ikke lot seg lese. Da er antallet på varen over usikkert.
+    private static func unclearQuantities(_ rows: [TextRow], lines: [ReceiptLine], end: Int) -> Set<UUID> {
+        var out: Set<UUID> = []
+        for (i, r) in rows.enumerated() where i < end {
+            guard Rx.test(#"^\W*\d{1,3}\W*\p{L}{0,4}\W*[xàáa@*]\W*\d"#, r.text) || Rx.test(#"\bstk\b\W*\S?\W*\d"#, r.text) else { continue }
+            let b = r.box
+            if lines.contains(where: { l in l.page == r.page && l.box.map { $0.y - 0.0005 <= b.midY && $0.maxY + 0.0005 >= b.midY } ?? false }) { continue }
+            if let above = lines.last(where: { l in l.page == r.page && (l.box?.midY ?? 1) < b.midY }) { out.insert(above.id) }
+        }
+        return out
+    }
+
+    /// Er teksten bare mengde og pris, uten varenavn? For eksempel «9 stk à».
+    static func onlyAmounts(_ s: String) -> Bool {
+        !hasName(Rx.replace(#"(?<!\p{L})(?:"# + units + #"|x|à|á|a|kr|nok)(?!\p{L})"#, in: s, with: " "))
     }
 
     // MARK: Sum, dato, mva og butikk

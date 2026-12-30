@@ -62,7 +62,7 @@ enum Consensus {
         // Sum og varelinjer
         let totals = votes(readings.map(\.total))
         fix(&best, readings, totals.map(\.0))
-        let proven = best.balances && hasPrintedTotal(best)
+        let proven = best.exact && hasPrintedTotal(best)
         if best.total == nil {
             best.doubts.append(Doubt(field: .total, question: "Jeg fant ikke summen. Hvor mye betalte du?"))
         } else if !proven {
@@ -89,9 +89,14 @@ enum Consensus {
                         best.lines[i].quantity = o.quantity; best.lines[i].unit = o.unit
                     }
                 }
-                if top.1 * 2 <= n {
+                if top.1 * 2 <= n && !best.unclear.contains(l.id) {
                     best.doubts.append(Doubt(field: .quantity(l.id), question: "Hvor mange «\(l.name)» kjøpte du?", quantities: q.prefix(4).map(\.0).sorted()))
                 }
+            }
+            if best.unclear.contains(l.id), let now = best.lines.first(where: { $0.id == l.id }) {
+                // Leste flertallet et antall som går opp med prisen, er det greit. Ellers må brukeren svare.
+                let sure = now.quantity != 1 && (q.first { $0.0 == now.quantity }?.1 ?? 0) * 2 > n
+                if !sure { best.doubts.append(Doubt(field: .quantity(l.id), question: "Hvor mange «\(l.name)» kjøpte du?", quantities: q.prefix(4).map(\.0).sorted())) }
             }
             // Navn: velg stavemåten flest er enige om, helst en appen kjenner.
             let names = votes(others.map { $0?.name })
@@ -104,7 +109,7 @@ enum Consensus {
                 }
             }
         }
-        if !proven, let t = best.total, !best.lines.isEmpty, abs(best.lineSum - t) > 100 {
+        if !proven, let t = best.total, !best.lines.isEmpty, !best.balances {
             let diff = t - best.lineSum
             best.doubts.append(Doubt(field: .missing, question: diff > 0
                 ? "Varene blir \(Fmt.kr(diff)) mindre enn summen. Mangler det en vare?"
@@ -126,6 +131,8 @@ enum Consensus {
             let k = TextTools.normalize(o.name)
             let len = max(key.count, k.count, 1)
             var s = 1 - Double(TextTools.distance(key, k, limit: len)) / Double(len)
+            // Samme plass i bildet er ikke nok. Navnet må også ligne.
+            if s < 0.45 { return 0 }
             if let a = l.box, let b = o.box, l.page == o.page {
                 let h = max(a.h, b.h)
                 s += abs(a.midY - b.midY) < h * 0.6 ? 1 : -min(1, abs(a.midY - b.midY) / max(h, 0.001) * 0.2)
@@ -138,10 +145,10 @@ enum Consensus {
 
     /// Når regnestykket ikke går opp: prøv det de andre lesingene så, til varene blir summen.
     private static func fix(_ best: inout ParsedReceipt, _ readings: [ParsedReceipt], _ totals: [Ore]) {
-        if best.balances { return }
+        if best.exact { return }
         guard !best.lines.isEmpty else { return }
         // Kanskje det var summen som ble lest feil.
-        if let t = totals.first(where: { abs($0 - best.lineSum) <= 100 && $0 != best.total }) { best.total = t; return }
+        if let t = totals.first(where: { abs($0 - best.lineSum) <= 1 && $0 != best.total }) { best.total = t; return }
         guard let total = best.total else { return }
 
         var options: [(Int, ReceiptLine)] = []

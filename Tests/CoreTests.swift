@@ -402,4 +402,41 @@ final class CoreTests: XCTestCase {
         let back = try JSONDecoder().decode(AppData.self, from: JSONEncoder().encode(d))
         XCTAssertEqual(back.receipts, d.receipts); XCTAssertEqual(back.products, d.products)
     }
+
+    /// 400 kvitteringer med tilfeldige lesefeil. Appen kan spørre, men aldri ta feil i stillhet.
+    func testCleanReadingsAreAlwaysRight() { damaged(0, 0..<60) }
+    func testLightDamageA() { damaged(0.004, 0..<100) }
+    func testLightDamageB() { damaged(0.004, 100..<200) }
+    func testHeavyDamageA() { damaged(0.015, 0..<100) }
+    func testHeavyDamageB() { damaged(0.015, 100..<200) }
+
+    private func damaged(_ rate: Double, _ range: Range<Int>) {
+        let now = Fmt.calendar.date(from: DateComponents(year: 2026, month: 12, day: 30))!
+        do {
+            var silent = 0, perfect = 0, asked = 0
+            let count = range.count
+            for i in range {
+                let s = Samples.make(i)
+                var rng = Samples.Random(state: UInt64(i * 31 + 7)); for _ in 0..<4 { _ = rng.next() }
+                let readings = (0..<4).map { _ in ReceiptParser.parse(text: Samples.damage(s.text, rate: rate, rng: &rng), now: now) }
+                let r = Consensus.combine(readings, now: now), wrong = Samples.problems(r, s).list
+                if wrong.isEmpty { perfect += 1 }
+                if !r.doubts.isEmpty { asked += 1 }
+                if !wrong.isEmpty && r.doubts.isEmpty { silent += 1; if silent < 6 { print("STILLE \(rate) \(i): \(wrong.joined(separator: "; "))\n\(r.text)\n") } }
+            }
+            print("FEILTEST \(rate): riktige \(perfect)/\(count), spurte \(asked), stille feil \(silent)")
+            XCTAssertLessThanOrEqual(silent, rate == 0 ? 0 : count / 100)
+            if rate == 0 { XCTAssertEqual(perfect, count) }
+        }
+    }
+
+    func testDustAndSmudgesAreCleaned() {
+        XCTAssertEqual(ReceiptParser.denoise("• 4.STK, à: 329,00"), "4 STK à 329,00")
+        XCTAssertEqual(ReceiptParser.denoise(": 11 stk'x 29,90"), "11 stk x 29,90")
+        XCTAssertEqual(ReceiptParser.denoise("TOTALI NOK"), "TOTALT NOK")
+        XCTAssertEqual(ReceiptParser.denoise("592.,90"), "592,90")
+        XCTAssertEqual(ReceiptParser.denoise("-10,00"), "-10,00")
+        XCTAssertEqual(ReceiptParser.denoise("17:45"), "17:45")
+        XCTAssertEqual(ReceiptParser.denoise("•"), "")
+    }
 }
