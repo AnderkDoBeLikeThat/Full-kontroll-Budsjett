@@ -406,24 +406,35 @@ struct ShoppingView: View {
     @FocusState private var focused: Bool
     var body: some View {
         let items = store.data.shopping
-        let open = items.filter { !$0.done }
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                HStack(spacing: 10) {
-                    TextField("Legg til vare", text: $text).focused($focused).submitLabel(.done).onSubmit(add).padding(.horizontal, 14).frame(minHeight: 48).background(Color.card, in: RoundedRectangle(cornerRadius: 14))
-                    Button(action: add) { Image(systemName: "plus").font(.headline).foregroundStyle(Color.onBrand).frame(width: 48, height: 48).background(Color.brand, in: RoundedRectangle(cornerRadius: 14)) }.accessibilityLabel("Legg til")
-                }
+                entryField
                 let hints = QuickEntry.suggestions(text, data: store.data, limit: 5)
                 if !hints.isEmpty { Flow { ForEach(hints) { p in Button { append(p.name, p.id) } label: { Chip(text: p.name) }.buttonStyle(.plain) } } }
                 if items.isEmpty { Empty(symbol: "checklist", title: "Handlelisten er tom", text: "Skriv inn en vare. Har du kjøpt den før, ser du hva den kostet og hvor den var billigst.") } else {
-                    let sum = open.reduce(0) { $0 + (price($1).map { Int(Double($0.price) * $1.quantity) } ?? 0) }
+                    let sum = expected(items)
                     if sum > 0 { Text("Omtrent \(Fmt.kr(sum, exact: false)) ut fra det du har betalt før").font(.subheadline).foregroundStyle(Color.soft) }
-                    RowCard(items: items.sorted { !$0.done && $1.done }) { i in row(i) }
-                    if items.contains(where: \.done) { Button("Fjern det som er krysset av") { withAnimation { store.update { $0.shopping.removeAll(where: \.done) } } }.frame(maxWidth: .infinity, minHeight: 44).font(.subheadline.weight(.semibold)) }
+                    RowCard(items: items.filter { !$0.done } + items.filter { $0.done }) { i in row(i) }
+                    if items.contains(where: \.done) { Button("Fjern det som er krysset av", action: clearDone).frame(maxWidth: .infinity, minHeight: 44).font(.subheadline.weight(.semibold)) }
                 }
             }.padding(20)
         }.hideKeyboardOnScroll().screen().navigationTitle("Handleliste").navigationBarTitleDisplayMode(.large)
     }
+
+    private var entryField: some View {
+        HStack(spacing: 10) {
+            TextField("Legg til vare", text: $text).focused($focused).submitLabel(.done).onSubmit(add).padding(.horizontal, 14).frame(minHeight: 48).background(Color.card, in: RoundedRectangle(cornerRadius: 14))
+            Button(action: add) { Image(systemName: "plus").font(.headline).foregroundStyle(Color.onBrand).frame(width: 48, height: 48).background(Color.brand, in: RoundedRectangle(cornerRadius: 14)) }.accessibilityLabel("Legg til")
+        }
+    }
+
+    private func expected(_ items: [ShoppingItem]) -> Ore {
+        var sum: Ore = 0
+        for i in items where !i.done { if let p = price(i) { sum += Int((Double(p.price) * i.quantity).rounded()) } }
+        return sum
+    }
+
+    private func clearDone() { withAnimation { store.update { d in d.shopping.removeAll { $0.done } } } }
 
     private func price(_ i: ShoppingItem) -> StorePrice? { i.productID.flatMap { store.data.cheapest($0) } }
 
