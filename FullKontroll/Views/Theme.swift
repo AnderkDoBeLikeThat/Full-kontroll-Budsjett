@@ -125,7 +125,7 @@ struct Chip: View {
             if let symbol { Image(systemName: symbol).font(.footnote.weight(.semibold)) }
             Text(text).font(.subheadline.weight(.medium)).lineLimit(1)
         }
-        .padding(.horizontal, 13).frame(minHeight: 36)
+        .padding(.horizontal, 13).padding(.vertical, 6).frame(minHeight: 36).fixedSize(horizontal: false, vertical: true)
         .foregroundStyle(on ? Color.onBrand : Color.ink)
         .background(on ? Color.brand : Color.card, in: Capsule())
         .overlay { if !on { Capsule().strokeBorder(Color.line) } }
@@ -148,8 +148,8 @@ struct ListRow<Icon: View>: View {
         HStack(spacing: 12) {
             icon
             let texts = VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body.weight(.medium)).lineLimit(2)
-                if let subtitle, !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(Color.soft).lineLimit(2) }
+                Text(title).font(.body.weight(.medium)).lineLimit(typeSize.isAccessibilitySize ? 4 : 2)
+                if let subtitle, !subtitle.isEmpty { Text(subtitle).font(.subheadline).foregroundStyle(Color.soft).lineLimit(typeSize.isAccessibilitySize ? 5 : 2) }
             }
             let amounts = VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
                 if let value { Text(value).font(.body.weight(.semibold)).monospacedDigit().foregroundStyle(valueColor).lineLimit(1) }

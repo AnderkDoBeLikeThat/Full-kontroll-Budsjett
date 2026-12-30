@@ -167,8 +167,8 @@ enum DemoData {
         Forfallsdato:    {F}
         Beskrivelse        Antall    Pris     Beløp
         Arbeidstimer rørlegger   4 timer  1 150,00  4 600,00
-        Avløpsrør 110 mm         1 stk      420,00    420,00
-        Å betale                              5 020,00
+        Avløpsrør 110 mm         2 stk      199,00    398,00
+        Å betale                              4 998,00
         Kontonummer: 8601.11.17947
         KID: 1234567897
         """, cellar, 11, paid: false, dueIn: 5)

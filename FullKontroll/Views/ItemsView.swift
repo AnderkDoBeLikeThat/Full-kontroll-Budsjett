@@ -24,9 +24,9 @@ struct RangePicker: View {
     @Binding var to: Date
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) { ForEach(RangePreset.allCases) { p in Button { withAnimation(.snappy) { preset = p } } label: { Chip(text: p.rawValue, symbol: p == .custom ? "calendar" : nil, on: preset == p) }.buttonStyle(.plain) } }.padding(.horizontal, 20)
-            }.padding(.horizontal, -20)
+            ScrollViewReader { reader in ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) { ForEach(RangePreset.allCases) { p in Button { withAnimation(.snappy) { preset = p } } label: { Chip(text: p.rawValue, symbol: p == .custom ? "calendar" : nil, on: preset == p) }.buttonStyle(.plain).id(p) } }.padding(.horizontal, 20)
+            }.onAppear { reader.scrollTo(preset, anchor: .center) } }.padding(.horizontal, -20)
             if preset == .custom {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 14) { field("Fra", $from); field("Til", $to); Spacer(minLength: 0) }

@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        del: [test, bilder1, bilder2, bilder3]
+        del: [test1, test2, test3, bilder1, bilder2]
     env:
       DEL: ${{ matrix.del }}
       MELDING: ${{ github.event.head_commit.message }}
@@ -47,13 +47,17 @@ jobs:
           xcodebuild build-for-testing -project FullKontroll.xcodeproj -scheme FullKontroll -destination "id=$UDID" \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: .*(FullKontroll|deprecated)|BUILD" | sort -u | head -80
       - name: Test
-        if: ${{ matrix.del == 'test' }}
+        if: ${{ startsWith(matrix.del, 'test') }}
+        env:
+          TEST_RUNNER_SKANN_DELER: 3
         run: |
           set -o pipefail
-          xcodebuild test-without-building -project FullKontroll.xcodeproj -scheme FullKontroll -destination "id=$UDID" \
+          export TEST_RUNNER_SKANN_DEL=$(( ${DEL#test} - 1 ))
+          BARE=(); [ "$DEL" = test1 ] || BARE=(-only-testing:FullKontrollTests/ScanTests/testAccuracy)
+          xcodebuild test-without-building ${BARE[@]+"${BARE[@]}"} -project FullKontroll.xcodeproj -scheme FullKontroll -destination "id=$UDID" \
             -derivedDataPath build 2>&1 | tee test.log | grep -E "error:|SCAN|Executed|TEST" | head -150
       - name: Skjermbilder
-        if: ${{ matrix.del != 'test' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bilder]')) }}
+        if: ${{ startsWith(matrix.del, 'bilder') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bilder]')) }}
         run: |
           BID=com.anderkdobelikethat.fullkontroll
           APP=$(find build -name "FullKontroll.app" -path "*iphonesimulator*" | head -1)
@@ -63,16 +67,14 @@ jobs:
           ta() { # navn prefiks
             xcrun simctl terminate "$UDID" $BID 2>/dev/null || true
             xcrun simctl launch "$UDID" $BID -demo $1 >/dev/null
-            case $1 in skann|tvil) sleep 14;; hjem|start) sleep 8;; *) sleep 5;; esac
+            case $1 in tvil) sleep 30;; skann) sleep 15;; hjem|start) sleep 8;; *) sleep 5;; esac
             xcrun simctl io "$UDID" screenshot "shots/$2$1.png" >/dev/null 2>&1
           }
           case $DEL in
-            bilder1) for S in start hjem kvitteringer mappe kvittering dagligvare faktura varer gruppe vare romme prosjekter prosjekt; do ta $S; done;;
-            bilder2) for S in okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom; do ta $S; done;;
-            bilder3)
+            bilder1) for S in start hjem kvitteringer mappe kvittering dagligvare faktura varer gruppe vare romme prosjekter prosjekt; do ta $S; done
               xcrun simctl ui "$UDID" appearance dark
-              for S in hjem varer kvittering okonomi tvil; do ta $S mork-; done
-              xcrun simctl ui "$UDID" appearance light
+              for S in hjem varer kvittering; do ta $S mork-; done;;
+            bilder2) for S in okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom; do ta $S; done
               xcrun simctl ui "$UDID" content_size accessibility-large
               for S in hjem varer kvittering okonomi leggtil; do ta $S stor-; done;;
           esac

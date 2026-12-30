@@ -41,8 +41,10 @@ final class ScanTests: XCTestCase {
         let now = Fmt.calendar.date(from: DateComponents(year: 2026, month: 12, day: 30))!
         let fonts = ["Menlo", "Courier-Bold", "CourierNewPSMT"]
         var totals = 0, lines = 0, found = 0, quantities = 0, silent: [String] = [], asked = 0, stores = 0, dates = 0
-        let count = 48
-        for i in 0..<count {
+        // Bygget deler prøvene på flere maskiner: del 1 av 3, 2 av 3 og så videre.
+        let env = ProcessInfo.processInfo.environment, shard = Int(env["SKANN_DEL"] ?? "0") ?? 0, shards = Int(env["SKANN_DELER"] ?? "3") ?? 3
+        let picked = (0..<48).filter { $0 % shards == shard }, count = picked.count
+        for i in picked {
             let s = Self.make(i), wear = i % 3
             let art = ReceiptArt.image(s.text, wear: wear, seed: UInt64(i + 1), fontName: fonts[(i / 3) % 3])
             let r = await ReceiptReader.read([art.image], findPaper: wear > 1, now: now).parsed

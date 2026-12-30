@@ -266,7 +266,7 @@ enum ReceiptParser {
 
     /// Fjerner mva-satsen på slutten («15%»), men beholder fettprosenten i «RØMME 35%».
     private static func stripVAT(_ s: String) -> String {
-        Rx.replace(#"\s+(?:mva\s*)?(?:0|12|15|25)(?:[,.]0{1,2})?\s?%\s*$"#, in: s, with: "")
+        Rx.replace(#"\s+(?:mva\s*)?(?:0|12|15|25)(?:[,.]0{1,2})?\s?%[\s•·.,:*'-]*$"#, in: s, with: "")
     }
 
     /// Like nok, med rom for øreavrunding.

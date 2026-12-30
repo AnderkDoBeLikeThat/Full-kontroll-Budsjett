@@ -90,7 +90,7 @@ enum Stores {
                         if exact && (tokens.count > 4 || !text.hasPrefix(key) || (key == "kid" && text.contains(where: \.isNumber))) { continue }
                         score = Double(key.count) + 6
                     } else if !exact && key.count >= 7 && !key.contains(" ") {
-                        for t in tokens where TextTools.distance(t, key, limit: 1) <= 1 { score = Double(key.count) }
+                        for t in tokens where t.first == key.first && TextTools.distance(t, key, limit: 1) <= 1 { score = Double(key.count) }
                     }
                     guard score > 0 else { continue }
                     score -= Double(i) * 0.9

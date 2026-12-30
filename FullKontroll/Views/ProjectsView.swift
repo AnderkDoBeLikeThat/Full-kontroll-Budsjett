@@ -8,7 +8,7 @@ struct ProjectsView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: 12)], spacing: 12) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 158), spacing: 12, alignment: .top)], spacing: 12) {
                         ForEach(store.activeProjects) { p in NavigationLink(value: Route.project(p.id)) { ProjectTile(project: p) }.buttonStyle(.plain) }
                         Button { creating = true } label: {
                             VStack(spacing: 10) { Image(systemName: "plus").font(.title2.weight(.bold)); Text("Nytt prosjekt").font(.headline) }.foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 166)
