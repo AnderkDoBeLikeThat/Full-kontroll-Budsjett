@@ -579,6 +579,14 @@ enum ReceiptParser {
     }
 
     static func findVAT(_ texts: [String], total: Ore?) -> Ore? {
+        // Egne rader for mva med ett beløp («Mva 1 083,38», «MVA 15% 20,00»).
+        var own: [String: Ore] = [:]
+        for t in texts where Rx.test(#"^\W*(herav|hvorav|sum)?\s*mva\b"#, t) {
+            let v = Rx.all(money, in: t).compactMap { amount($0[1]) }
+            if v.count == 1, v[0] > 0 { own[Rx.first(#"(\d{2})\s?%"#, in: t)?[1] ?? "alt"] = v[0] }
+        }
+        let ownSum = own["alt"] ?? own.values.reduce(0, +)
+        if ownSum > 0, let total, Double(ownSum) <= Double(total) * 0.2001 { return ownSum }
         var sum = 0
         var seen: Set<String> = []
         for t in texts {
