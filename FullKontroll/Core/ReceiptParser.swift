@@ -1,0 +1,526 @@
+import Foundation
+
+/// Ett stykke tekst funnet i bildet.
+struct TextFragment: Hashable {
+    var text: String
+    var box: Box
+    var page: Int = 0
+    /// Helning (dy/dx) i normaliserte koordinater, for skjeve bilder.
+    var slope: Double = 0
+    var confidence: Double = 1
+}
+
+struct TextRow {
+    var fragments: [TextFragment]
+    var page: Int
+    var y: Double
+    /// Fragmentene skilt med to mellomrom, slik at kolonner kan skilles fra vanlige ordmellomrom.
+    var text: String { fragments.map(\.text).joined(separator: "  ") }
+    var box: Box { fragments.dropFirst().reduce(fragments[0].box) { $0.union($1.box) } }
+}
+
+struct ParsedReceipt {
+    var kind: ReceiptKind = .receipt
+    var store: String?
+    var storeType: StoreType = .annet
+    var date: Date?
+    var total: Ore?
+    var vat: Ore?
+    var lines: [ReceiptLine] = []
+    var invoice: InvoiceInfo?
+    var text = ""
+    /// Det appen må spørre brukeren om før den stoler på svaret.
+    var doubts: [Doubt] = []
+    var passes = 1
+
+    var lineSum: Ore { lines.reduce(0) { $0 + $1.total } }
+    var balances: Bool { total != nil && !lines.isEmpty && abs(lineSum - total!) <= 100 }
+
+    /// Hvor sikker lesingen er. Brukes til å velge det beste av flere forsøk.
+    var score: Int {
+        (balances ? 100 : 0) + min(lines.count, 40) * 2 + (store != nil ? 10 : 0) + (date != nil ? 10 : 0)
+            + (total != nil ? 15 : 0) + (invoice?.kid != nil ? 5 : 0) + (invoice?.due != nil ? 5 : 0)
+    }
+}
+
+enum ReceiptParser {
+    // MARK: Mønstre
+
+    /// Beløp med to desimaler, eller «99,-».
+    static let money = #"(?<![\d.,])(-?\s?(?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\s?\d{2}(?!\d)|-?\d+,-)"#
+    static let units = "stk|st|kg|kilo|hg|gr|g|ltr|liter|l|lm|lpm|m2|m²|m3|m|pk|pak|pakke|rl|rull|sk|sekk|ps|pos|par|bx|boks|spn|pl|plt|sett|set|time|timer|kwh|mnd|dag|dager|an"
+    private static let times = #"(?:x|à|á|@|\*)"#
+
+    private static let subtotalWords = #"^(delsum|subtotal|sub total|mellomsum)"#
+    private static let totalWords = #"^(sum|total|totalt|totalsum|totalbeløp|tot|å betale|a betale|til betaling|beløp|sluttsum|sum total|kjøp|varekjøp)\b"#
+    private static let notTotal = #"(mva|rabatt|spart|sparte|bonus|avrund|ekskl|eks\.|excl|grunnlag|netto|poeng|trumf|pant|saldo)"#
+    private static let payWords = #"^(bank|bankkort|bankaxept|bank axept|kort|visa|mastercard|kontant|kontanter|vipps|betalt|betaling|apple pay|gavekort|klarna|kredittkort|debit|amex|american express)\b"#
+    private static let ignoreWords = #"(^|\s)(org\.?\s?nr|orgnr|foretaksreg|tlf|telefon|telefax|www\.|http|@|kvittering|salgskvitt|kasse|kassa|kasserer|ekspeditør|betjent|operatør|bong|butikknr|terminal|term:|ref\.?\s?nr|åpent|åpningstid|velkommen|takk for|medlemsnr|kundenr|kopi|aid:|tvr|arc|autorisa|godkjent|antall varer|faktura|adresse|veksel|tilbake|avrunding|øreavrunding|mva-|mva nr|bytterett|byttes|returrett|åpent kjøp|serienr|du har spart|du sparte|totalt spart|trumf|medlemsfordel|medlemsbonus|kjøpeutbytte|poeng|saldo)"#
+    private static let priceInfo = #"^(før|førpris|ord\.?\s?pris|ordinær|normalpris|veil|veiledende|spar|pris pr|enhetspris|jfr|sammenlign)"#
+    private static let discountWords = #"(rabatt|avslag|kampanje|medlemstilbud|tilbud|mix\s?&?\s?match|\d\s?for\s?\d|kupong|prisavslag|personalkjøp|-\s?\d{1,2}\s?%)"#
+    static let datePattern = #"(?<!\d)(\d{1,2})[./-]\s?(\d{1,2})[./-]\s?(20\d{2}|\d{2})(?!\d)"#
+
+    // MARK: Rader
+
+    /// Setter sammen fragmenter til rader slik de står på papiret.
+    static func rows(from fragments: [TextFragment]) -> [TextRow] {
+        var out: [TextRow] = []
+        for page in Set(fragments.map(\.page)).sorted() {
+            let frags = fragments.filter { $0.page == page }.map { f -> TextFragment in
+                var g = f; g.text = fixDigits(TextTools.clean(f.text)); return g
+            }.filter { !$0.text.isEmpty }
+            guard !frags.isEmpty else { continue }
+            let slopes = frags.filter { $0.box.w > 0.15 }.map(\.slope).sorted()
+            let slope = slopes.isEmpty ? 0 : slopes[slopes.count / 2]
+            func level(_ f: TextFragment) -> Double { f.box.midY - slope * (f.box.x + f.box.w / 2) }
+            var pageRows: [TextRow] = []
+            for f in frags.sorted(by: { level($0) < level($1) }) {
+                let y = level(f)
+                if var r = pageRows.last {
+                    let h = min(f.box.h, r.fragments.map(\.box.h).min() ?? f.box.h)
+                    let overlaps = r.fragments.contains { min($0.box.maxX, f.box.maxX) - max($0.box.x, f.box.x) > 0.5 * min($0.box.w, f.box.w) }
+                    if abs(y - r.y) < h * 0.6 && !overlaps {
+                        let n = Double(r.fragments.count)
+                        r.y = (r.y * n + y) / (n + 1)
+                        r.fragments.append(f)
+                        pageRows[pageRows.count - 1] = r
+                        continue
+                    }
+                }
+                pageRows.append(TextRow(fragments: [f], page: page, y: y))
+            }
+            for i in pageRows.indices { pageRows[i].fragments.sort { $0.box.x < $1.box.x } }
+            // Overlappende bilder av samme lange kvittering: fjern rader som gjentas.
+            let k = overlap(out.map(\.text), pageRows.map(\.text))
+            out += pageRows.dropFirst(k)
+        }
+        return out
+    }
+
+    private static func overlap(_ a: [String], _ b: [String]) -> Int {
+        let limit = min(a.count, b.count)
+        guard limit >= 2 else { return 0 }
+        let x = a.map { TextTools.normalize($0) }, y = b.map { TextTools.normalize($0) }
+        for n in stride(from: limit, through: 2, by: -1) {
+            let s = x.suffix(n), p = y.prefix(n)
+            let same = zip(s, p).filter { TextTools.distance($0, $1, limit: 2) <= 2 }.count
+            if same == n && s.contains(where: { $0.count > 6 }) { return n }
+        }
+        return 0
+    }
+
+    private static func fixDigits(_ s: String) -> String {
+        var t = Rx.replace(#"(?<=\d[,.])[oO](?=[\doO]|\b)"#, in: s, with: "0")
+        t = Rx.replace(#"(?<=\d)[oO](?=\d|[,.]\d|\b)"#, in: t, with: "0")
+        t = Rx.replace(#"(?<=\d),\s(?=\d{2}\b)"#, in: t, with: ",")
+        return t
+    }
+
+    static func amount(_ s: String) -> Ore? {
+        var t = s.replacingOccurrences(of: " ", with: "")
+        if t.hasSuffix(",-") { t = String(t.dropLast(2)) + ",00" }
+        let neg = t.hasPrefix("-")
+        t = t.filter { $0.isNumber || $0 == "," || $0 == "." }
+        guard t.count >= 3 else { return nil }
+        let digits = t.filter(\.isNumber)
+        guard let v = Int(digits), v < 1_000_000_000 else { return nil }
+        return neg ? -v : v
+    }
+
+    // MARK: Hovedinngang
+
+    static func parse(fragments: [TextFragment], now: Date = Date()) -> ParsedReceipt {
+        parse(rows: rows(from: fragments), now: now)
+    }
+
+    /// For tekst uten posisjoner (tester og innliming).
+    static func parse(text: String, now: Date = Date()) -> ParsedReceipt {
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        var rows: [TextRow] = []
+        for (i, l) in lines.enumerated() where !l.trimmingCharacters(in: .whitespaces).isEmpty {
+            let total = Double(max(l.count, 48))
+            var frags: [TextFragment] = []
+            for part in Rx.all(#"\S+(?: \S+)*"#, in: l) {
+                let at = l.range(of: part[0]).map { l.distance(from: l.startIndex, to: $0.lowerBound) } ?? 0
+                frags.append(TextFragment(text: fixDigits(TextTools.clean(part[0])),
+                                          box: Box(x: Double(at) / total, y: Double(i) / Double(lines.count),
+                                                   w: Double(part[0].count) / total, h: 0.8 / Double(lines.count))))
+            }
+            rows.append(TextRow(fragments: frags, page: 0, y: Double(i)))
+        }
+        return parse(rows: rows, now: now)
+    }
+
+    static func parse(rows: [TextRow], now: Date) -> ParsedReceipt {
+        var out = ParsedReceipt()
+        out.text = rows.map(\.text).joined(separator: "\n")
+        let texts = rows.map(\.text)
+        let head = Array(texts.prefix(14))
+        let known = Stores.detect(in: head) ?? Stores.detect(in: Array(texts.suffix(6)), shortNames: false)
+        out.store = known?.name
+        out.storeType = known?.type ?? .annet
+
+        if InvoiceParser.looksLikeInvoice(out.text) {
+            InvoiceParser.parse(rows: rows, into: &out, now: now)
+        } else {
+            let (lines, end) = items(rows, store: out.storeType)
+            out.lines = lines
+            out.total = findTotal(rows, lineSum: out.lineSum, from: end)
+            repair(&out)
+            out.date = findDate(texts, now: now)
+        }
+        out.vat = findVAT(texts, total: out.total)
+        if out.store == nil { out.store = guessStore(head) }
+        if known == nil {
+            let groups = out.lines.compactMap { Catalog.classify($0.name) }
+            out.storeType = out.kind == .invoice && groups.isEmpty ? .tjeneste : Catalog.storeType(fromGroups: groups)
+        }
+        return out
+    }
+
+    // MARK: Varelinjer
+
+    struct Item {
+        var name = ""
+        var quantity: Double?
+        var unit: String?
+        var price: Ore?
+        var total: Ore?
+        var ean: String?
+    }
+
+    /// Deler en rad i navn, mengde, enhetspris og sum.
+    static func item(from row: String, invoice: Bool = false, store: StoreType = .annet) -> Item {
+        var it = Item()
+        var s = row
+        if let m = Rx.first(#"(?<!\d)(\d{12,14}|\d{8})(?!\d|[,.]\d)"#, in: s) {
+            it.ean = m[1]
+            s = s.replacingOccurrences(of: m[1], with: "  ")
+        }
+        s = Rx.replace(#"^\s*(?:art\.?|vare\.?|varenr\.?)?\s*\d{4,7}\s+(?=\S*[a-zæøå])"#, in: s, with: "")
+        s = Rx.replace(#"\s*(?:kr\.?|nok)\s*$"#, in: s, with: "")
+        // «19,90-» betyr minus 19,90
+        s = Rx.replace(#"(\d+(?:[ .]\d{3})*[,.]\d{2})\s?-\s*$"#, in: s, with: "-$1")
+        s = Rx.replace(#"([,.]\d{2})\s+[a-zæøå*]\s*$"#, in: s, with: "$1")
+
+        // «2 x 16,45», «0,845 kg x 24,90 kr/kg», «4 STK x 249,00  996,00»
+        let qp = #"(?<![\d.,x])(\d+(?:[.,]\d+)?)\s*("# + units + #")?\.?\s*"# + times + #"\s*(?:kr\.?\s*)?"# + money
+            + #"(?!\s?(?:l|cl|ml|kg|mm|cm)\b)(?:\s*(?:kr|nok))?(?:\s*(?:/|pr\.?)\s*("# + units + #"))?"#
+        let pq = money + #"\s*(?:kr)?\s*"# + times + #"\s*(\d+(?:[.,]\d+)?)\s*("# + units + #")?(?![\d.,])"#
+        if let m = Rx.first(qp, in: s), let q = Fmt.parseNumber(m[1]), q > 0, let p = amount(m[3]) {
+            let r = (s as NSString).range(of: m[0])
+            let after = (s as NSString).substring(from: r.location + r.length)
+            it.quantity = q; it.price = p
+            it.unit = canonicalUnit(m[2].isEmpty ? m[4] : m[2])
+            s = (s as NSString).substring(to: r.location)
+            if let t = Rx.all(money, in: after).last.flatMap({ amount($0[1]) }) { it.total = t }
+            else if let m2 = Rx.first(money + #"\s*$"#, in: s), let t = amount(m2[1]) {
+                // «VARE 32,90 2 x 16,45»
+                if near(Double(t), q * Double(p)) { it.total = t; s = cut(s, m2[0]) }
+            }
+            if it.total == nil && Rx.test(#"[a-zæøå]{2}"#, after) && s.trimmingCharacters(in: .whitespaces).isEmpty {
+                s = after
+            }
+        } else if let m = Rx.first(pq, in: s), let p = amount(m[1]), let q = Fmt.parseNumber(m[2]), q > 0 {
+            let r = (s as NSString).range(of: m[0])
+            let after = (s as NSString).substring(from: r.location + r.length)
+            it.quantity = q; it.price = p; it.unit = canonicalUnit(m[3])
+            it.total = Rx.all(money, in: after).last.flatMap { amount($0[1]) }
+            s = (s as NSString).substring(to: r.location)
+        } else if let m = Rx.first(money + #"\s*$"#, in: s), let t = amount(m[1]) {
+            it.total = t
+            s = cut(s, m[0])
+            s = stripVAT(s)
+            // Kolonner: antall, enhet, enhetspris (og eventuelt rabatt- eller mva-beløp) før sum.
+            let col = #"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*("# + units + #")?\.?\s+(?:kr\s*)?"# + money + #"\s*(?:kr)?\s*(?:\d{1,2}(?:[.,]\d+)?\s?%?)?\s*$"#
+            if let c = Rx.first(col, in: s), let q = Fmt.parseNumber(c[1]), let p = amount(c[3]), q > 0,
+               near(q * Double(p), Double(t)) || near(q * Double(p) * 1.25, Double(t)) || near(q * Double(p) * 1.15, Double(t))
+                || (!c[2].isEmpty && invoice && q * Double(p) >= Double(t) * 0.4 && q * Double(p) <= Double(t) * 2.5) {
+                it.quantity = q; it.price = p; it.unit = canonicalUnit(c[2])
+                s = cut(s, c[0])
+            } else if let c = Rx.first(money + #"\s*$"#, in: s), let p = amount(c[1]), p > 0 {
+                // Bare enhetspris og sum: regn ut antallet hvis det går opp.
+                let q = Double(t) / Double(p)
+                if q >= 1, abs(q.rounded() - q) < 0.002 { it.quantity = q.rounded(); it.price = p; s = cut(s, c[0]) }
+            } else if let c = Rx.first(#"\s{2,}(\d{1,4}(?:[.,]\d+)?)\s*("# + units + #")\.?\s*$"#, in: s),
+                      let q = Fmt.parseNumber(c[1]), q > 0 {
+                it.quantity = q; it.unit = canonicalUnit(c[2]); s = cut(s, c[0])
+            }
+        }
+        s = stripVAT(s)
+        if it.quantity == nil {
+            if let m = Rx.first(#"^\s*(\d{1,3})\s?(?:x|stk\.?)\s+(?=[a-zæøå])"#, in: s), let q = Double(m[1]), q > 0 {
+                it.quantity = q; s = String(s.dropFirst(m[0].count))
+            } else if store == .servering, let m = Rx.first(#"^\s*(\d{1,2})\s+(?=[a-zæøå]{2})"#, in: s), let q = Double(m[1]), q > 0 {
+                it.quantity = q; s = String(s.dropFirst(m[0].count))
+            }
+        }
+        it.name = Rx.replace(#"\s+"#, in: s, with: " ").trimmingCharacters(in: CharacterSet(charactersIn: " *-.,:;#=|"))
+        return it
+    }
+
+    private static func cut(_ s: String, _ tail: String) -> String {
+        guard let r = s.range(of: tail, options: .backwards) else { return s }
+        return String(s[..<r.lowerBound])
+    }
+
+    /// Fjerner mva-satsen på slutten («15%»), men beholder fettprosenten i «RØMME 35%».
+    private static func stripVAT(_ s: String) -> String {
+        Rx.replace(#"\s+(?:mva\s*)?(?:0|12|15|25)(?:[,.]0{1,2})?\s?%\s*$"#, in: s, with: "")
+    }
+
+    /// Like nok, med rom for øreavrunding.
+    static func near(_ a: Double, _ b: Double) -> Bool { b != 0 && abs(a - b) <= max(6, abs(b) * 0.004) }
+
+    static func canonicalUnit(_ u: String) -> String? {
+        switch u.lowercased() {
+        case "": return nil
+        case "st", "stk", "an": return "stk"
+        case "kilo", "kg": return "kg"
+        case "g", "gr": return "g"
+        case "l", "ltr", "liter": return "l"
+        case "lm", "lpm", "m": return "m"
+        case "m2", "m²": return "m²"
+        case "pk", "pak", "pakke": return "pk"
+        case "rl", "rull": return "rull"
+        case "sk", "sekk": return "sekk"
+        case "ps", "pos": return "pose"
+        case "bx", "boks", "spn": return "boks"
+        case "pl", "plt": return "plate"
+        case "set", "sett": return "sett"
+        case "time", "timer": return "timer"
+        case "dag", "dager": return "dager"
+        case "kwh": return "kWh"
+        default: return u.lowercased()
+        }
+    }
+
+    static func hasName(_ s: String) -> Bool { Rx.test(#"[a-zæøåéü]{2,}"#, s) }
+
+    /// Går gjennom radene ovenfra og bygger varelinjer. Returnerer også raden der varene slutter.
+    static func items(_ rows: [TextRow], store: StoreType, invoice: Bool = false, start: Int = 0) -> ([ReceiptLine], Int) {
+        var lines: [ReceiptLine] = []
+        var detailed = false
+        var pending: (name: String, ean: String?, row: TextRow)?
+        var positiveDiscounts: [(line: Int, amount: Ore)] = []
+        var end = rows.count
+
+        func add(_ it: Item, name: String, ean: String?, total: Ore, row: TextRow, from first: TextRow? = nil) {
+            var line = ReceiptLine(raw: name, name: TextTools.pretty(name), total: total)
+            line.quantity = it.quantity ?? 1
+            line.unit = it.unit ?? "stk"
+            line.ean = ean
+            line.page = row.page
+            line.box = first.map { $0.page == row.page ? $0.box.union(row.box) : row.box } ?? row.box
+            line.isDeposit = Rx.test(#"^(\+?\s?pant\b|flaskepant|panteretur|pantretur|flaskeretur|retur pant)|\bpant$"#, name)
+            lines.append(line)
+            detailed = it.quantity != nil
+            pending = nil
+        }
+
+        for (i, row) in rows.enumerated() where i >= start {
+            let raw = row.text
+            let low = TextTools.clean(raw).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " *=:-_"))
+            if low.isEmpty { continue }
+            if Rx.test(subtotalWords, low) { pending = nil; continue }
+            if Rx.test(totalWords, low), !Rx.test(#"^(beløp|kjøp|tot)\b"#, low) || !lines.isEmpty {
+                let isHeader = Rx.all(money, in: raw).isEmpty && lines.isEmpty
+                if !isHeader && !(Rx.test(notTotal, low) && lines.isEmpty) { end = i; break }
+                continue
+            }
+            if !lines.isEmpty && Rx.test(payWords + #"[\s:.*]*(?:nok|kr)?\s*-?[\d., ]+$"#, low) { end = i; break }
+            if Rx.test(#"^mva\b|mva-grunnlag|mva%|herav mva"#, low) {
+                if lines.isEmpty { continue }
+                end = i; break
+            }
+            if !invoice && Rx.test(datePattern, raw) && !Rx.test(money + #"\s*$"#, Rx.replace(datePattern, in: raw, with: "")) { continue }
+            if Rx.test(ignoreWords, low) || Rx.test(priceInfo, low) { continue }
+            if invoice && Rx.test(#"^(netto|nettobeløp|nettosum|grunnlag|ordresum|avgiftsfritt|avgiftspliktig|sum eks|kontonummer|kid\b)"#, low) {
+                if lines.isEmpty { continue }
+                end = i; break
+            }
+            if lines.isEmpty && Rx.all(money, in: raw).isEmpty && Stores.detect(in: [raw]) != nil { pending = nil; continue }
+            if Rx.test(#"\b\d{4}\s+[a-zæøå]{2,}\s*$"#, low) && Rx.all(money, in: raw).isEmpty && lines.isEmpty { continue }
+
+            let it = item(from: raw, invoice: invoice, store: store)
+            let isDepositReturn = Rx.test(#"(pant|flaske)\s?-?(e?retur)|retur pant"#, low)
+
+            // Rabatt på forrige vare
+            if !isDepositReturn, let t = it.total, !lines.isEmpty, it.quantity == nil || t < 0,
+               t < 0 || (Rx.test(discountWords, low) && Catalog.classify(it.name) == nil) {
+                let cutBy = abs(t)
+                let last = lines.count - 1
+                if cutBy <= lines[last].total && !lines[last].isDeposit {
+                    lines[last].total -= cutBy
+                    lines[last].discount += cutBy
+                    if t > 0 { positiveDiscounts.append((last, cutBy)) }
+                    if let b = lines[last].box, lines[last].page == row.page { lines[last].box = b.union(row.box) }
+                } else {
+                    add(Item(), name: hasName(it.name) ? it.name : "Rabatt", ean: nil, total: -cutBy, row: row)
+                }
+                continue
+            }
+            if it.total == nil && Rx.test(#"rabatt|avslag|^-?\s?\d{1,2}\s?%$"#, low) { continue }
+
+            if hasName(it.name) {
+                if let t = it.total {
+                    add(it, name: it.name, ean: it.ean, total: t, row: row)
+                } else if let q = it.quantity, let p = it.price {
+                    add(it, name: it.name, ean: it.ean, total: Int((q * Double(p)).rounded()), row: row)
+                } else {
+                    pending = (it.name, it.ean, row)
+                }
+                continue
+            }
+            // Rad uten navn: mengde, pris eller strekkode som hører til en annen rad.
+            if let p = pending {
+                if let t = it.total ?? it.price.flatMap({ pr in it.quantity.map { Int(($0 * Double(pr)).rounded()) } }) {
+                    add(it, name: p.name, ean: it.ean ?? p.ean, total: t, row: row, from: p.row)
+                } else if it.ean != nil {
+                    pending?.ean = it.ean
+                }
+            } else if let last = lines.indices.last {
+                if let q = it.quantity, let p = it.price, !detailed {
+                    let sum = q * Double(p)
+                    let gross = lines[last].total + lines[last].discount
+                    if near(sum, Double(gross)) || (it.total != nil && it.total == gross) {
+                        lines[last].quantity = q; lines[last].unit = it.unit ?? "stk"; detailed = true
+                    } else if let t = it.total, near(sum, Double(t)) || p == gross {
+                        lines[last].total = t; lines[last].quantity = q; lines[last].unit = it.unit ?? "stk"; detailed = true
+                    } else if p == gross && it.total == nil {
+                        lines[last].total = Int(sum.rounded()); lines[last].quantity = q; lines[last].unit = it.unit ?? "stk"; detailed = true
+                    } else { continue }
+                    if let b = lines[last].box, lines[last].page == row.page { lines[last].box = b.union(row.box) }
+                }
+                if let e = it.ean, lines[last].ean == nil { lines[last].ean = e }
+            }
+        }
+        // «Rabatt 10,00» uten minus kan være ren informasjon. Totalen avgjør.
+        if !positiveDiscounts.isEmpty, end < rows.count {
+            let target = findTotal(rows, lineSum: lines.reduce(0) { $0 + $1.total }, from: end)
+            let sum = lines.reduce(0) { $0 + $1.total }
+            let extra = positiveDiscounts.reduce(0) { $0 + $1.amount }
+            if let target, abs(sum - target) > 100, abs(sum + extra - target) <= 100 {
+                for d in positiveDiscounts { lines[d.line].total += d.amount; lines[d.line].discount -= d.amount }
+            }
+        }
+        return (lines, end)
+    }
+
+    // MARK: Sum, dato, mva og butikk
+
+    static func findTotal(_ rows: [TextRow], lineSum: Ore, from: Int) -> Ore? {
+        var found: [(Ore, Int)] = []
+        for i in rows.indices where i >= max(0, from - 1) || from >= rows.count {
+            let low = rows[i].text.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " *=:-_"))
+            var rank = 0
+            if Rx.test(#"(å betale|til betaling)"#, low) { rank = 4 }
+            else if Rx.test(totalWords, low) { rank = 3 }
+            else if Rx.test(payWords, low) { rank = 2 }
+            if rank == 0 || Rx.test(notTotal, low) || Rx.test(subtotalWords, low) { continue }
+            var values = Rx.all(money, in: rows[i].text).compactMap { amount($0[1]) }
+            if values.isEmpty, i + 1 < rows.count, !hasName(rows[i + 1].text) {
+                values = Rx.all(money, in: rows[i + 1].text).compactMap { amount($0[1]) }
+            }
+            if values.isEmpty, let m = Rx.first(#"(?<![\d.,])(\d{1,6})\s*(?:kr|nok|,-)?\s*$"#, in: rows[i].text), let k = Int(m[1]), rank >= 3,
+               !Rx.test(#"varer|stk|artikler"#, low) { values = [k * 100] }
+            if let v = values.last, v > 0 { found.append((v, rank)) }
+        }
+        if lineSum > 0, let exact = found.first(where: { abs($0.0 - lineSum) <= 50 }) {
+            // Avrundet kontantbeløp: bruk det som faktisk ble betalt hvis det finnes.
+            return exact.0
+        }
+        if let top = found.max(by: { $0.1 < $1.1 }) { return found.first { $0.1 == top.1 }?.0 }
+        return lineSum > 0 ? lineSum : nil
+    }
+
+    /// Prøver små rettelser når varene ikke stemmer med summen.
+    private static func repair(_ r: inout ParsedReceipt) {
+        guard let total = r.total, !r.lines.isEmpty, abs(r.lineSum - total) > 100 else { return }
+        let diff = r.lineSum - total
+        // «BOLT 10 199,00» lest som 10 199 kroner.
+        for i in r.lines.indices where r.lines[i].total >= 100_000 {
+            let small = r.lines[i].total % 100_000
+            if small > 0 && abs(r.lines[i].total - small - diff) <= 100 {
+                r.lines[i].quantity = Double(r.lines[i].total / 100_000)
+                r.lines[i].total = small
+                return
+            }
+        }
+        // En rad som ikke er en vare (for eksempel «Medlemspris») har akkurat differansen som beløp.
+        let extra = r.lines.indices.filter { abs(r.lines[$0].total - diff) <= 1 && diff > 0 }
+        if extra.count == 1, Catalog.classify(r.lines[extra[0]].name) == nil, r.lines.count > 1 { r.lines.remove(at: extra[0]) }
+    }
+
+    static func dates(in s: String) -> [Date] {
+        var out: [Date] = []
+        func make(_ d: Int, _ m: Int, _ y: Int) {
+            let year = y < 100 ? 2000 + y : y
+            guard (1...12).contains(m), (1...31).contains(d), (2000...2099).contains(year) else { return }
+            var c = DateComponents(); c.year = year; c.month = m; c.day = d; c.hour = 12
+            if let date = Fmt.calendar.date(from: c), Fmt.calendar.component(.day, from: date) == d { out.append(date) }
+        }
+        for m in Rx.all(#"(?<!\d)(20\d{2})-(\d{2})-(\d{2})(?!\d)"#, in: s) { make(Int(m[3])!, Int(m[2])!, Int(m[1])!) }
+        for m in Rx.all(datePattern, in: s) { make(Int(m[1])!, Int(m[2])!, Int(m[3])!) }
+        for m in Rx.all(#"(?<!\d)(\d{1,2})\.?\s?(jan|feb|mar|apr|mai|jun|jul|aug|sep|okt|nov|des)[a-z]*\.?\s?(20\d{2}|\d{2})(?!\d)"#, in: s) {
+            let i = Fmt.months.firstIndex { $0.hasPrefix(m[2].lowercased()) } ?? 0
+            make(Int(m[1])!, i + 1, Int(m[3])!)
+        }
+        return out
+    }
+
+    static func findDate(_ texts: [String], now: Date) -> Date? {
+        var best: (Date, Int)?
+        let limit = now.addingTimeInterval(36 * 3600)
+        for t in texts {
+            for d in dates(in: t) where d <= limit {
+                var s = 1
+                if Rx.test(#"\d{1,2}[:.]\d{2}(?::\d{2})?\b"#, Rx.replace(datePattern, in: t, with: "")) { s += 2 }
+                if Rx.test(#"dato|kvittering|kjøpt|salg"#, t) { s += 2 }
+                if Rx.test(#"bytte|retur|frist|gyldig|født|utløp|garanti|best før"#, t) { s -= 3 }
+                if now.timeIntervalSince(d) > 86400 * 365 * 8 { s -= 2 }
+                if best == nil || s > best!.1 { best = (d, s) }
+            }
+        }
+        return best?.0
+    }
+
+    static func findVAT(_ texts: [String], total: Ore?) -> Ore? {
+        var sum = 0
+        var seen: Set<String> = []
+        for t in texts {
+            guard let p = Rx.first(#"(?<![\d.,])(12|15|25)(?:[,.]0{1,2})?\s?%?"#, in: t), let rate = Double(p[1]) else { continue }
+            let rest = t.replacingOccurrences(of: p[0], with: " ")
+            let v = Rx.all(money, in: rest).compactMap { amount($0[1]) }.filter { $0 > 0 }
+            guard v.count >= 2 else { continue }
+            outer: for a in v {
+                for b in v where a != b && abs(Double(a) * rate / 100 - Double(b)) <= max(2, Double(b) * 0.01) {
+                    let key = "\(p[1])-\(b)"
+                    if a + b <= (total ?? Int.max - 1) + 100 && !seen.contains(key) { seen.insert(key); sum += b }
+                    break outer
+                }
+            }
+        }
+        if sum > 0 { return sum }
+        for t in texts where Rx.test(#"(herav|inkl\.?|hvorav|sum|total)?\s*mva"#, t) && !Rx.test(#"ekskl|eks\."#, t) {
+            if let v = Rx.all(money, in: t).last.flatMap({ amount($0[1]) }), v > 0, let total, Double(v) <= Double(total) * 0.2001 { return v }
+        }
+        return nil
+    }
+
+    static func guessStore(_ head: [String]) -> String? {
+        let parts = head.flatMap { $0.components(separatedBy: "  ") }.map { $0.trimmingCharacters(in: .whitespaces) }
+        let company = parts.first { Rx.test(#"[a-zæøå].*\s(as|asa|enk|ans|da|sa)$"#, $0) && !Rx.test(#"\d{4}"#, $0) }
+        for t in (company.map { [$0] } ?? []) + parts {
+            let low = t.lowercased()
+            if Rx.test(ignoreWords, low) && t != company { continue }
+            let letters = t.filter(\.isLetter).count
+            if letters < 3 || Rx.test(datePattern, t) || Rx.test(money, t) || Rx.test(#"\b\d{4}\s+[a-zæøå]+"#, low) { continue }
+            if Rx.test(#"(faktura|kvittering|beskrivelse|antall|side \d|gata|gaten|veien|vegen|gate \d|vei \d|postboks|bilag|\bdato|\bkid\b|org\.?\s?nr)"#, low) { continue }
+            let name = Rx.replace(#"\s+"#, in: t, with: " ")
+            return name == name.uppercased() && name.count > 4 ? name.lowercased().split(separator: " ").map { w in
+                w == "as" ? "AS" : String(w).capitalizedFirst }.joined(separator: " ") : name
+        }
+        return nil
+    }
+}

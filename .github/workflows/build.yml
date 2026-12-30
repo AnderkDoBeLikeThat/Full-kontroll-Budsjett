@@ -1,0 +1,82 @@
+name: Bygg og test
+
+# Bygger appen, kjører testene (også ekte tekstgjenkjenning på tegnede kvitteringer)
+# og tar skjermbilder når meldingen i commiten inneholder [bilder].
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bygg:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Klargjør
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+          brew install xcodegen
+          xcodegen generate
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k,v in sorted(d.items()) if 'iOS' in k for x in v if x['name'].startswith('iPhone') and 'Pro' in x['name'] and 'Max' not in x['name']]
+          c=c or [x for k,v in sorted(d.items()) if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+      - name: Bygg
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project FullKontroll.xcodeproj -scheme FullKontroll -destination "id=$UDID" \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: .*(FullKontroll|deprecated)|BUILD" | sort -u | head -80
+      - name: Test
+        if: ${{ !contains(github.event.head_commit.message, '[uten test]') }}
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project FullKontroll.xcodeproj -scheme FullKontroll -destination "id=$UDID" \
+            -derivedDataPath build 2>&1 | tee test.log | grep -E "error:|SCAN|Executed|TEST" | head -150
+      - name: Skjermbilder
+        if: ${{ !cancelled() && contains(github.event.head_commit.message, '[bilder]') }}
+        run: |
+          BID=com.anderkdobelikethat.fullkontroll
+          APP=$(find build -name "FullKontroll.app" -path "*iphonesimulator*" | head -1)
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl status_bar "$UDID" override --time 09:41 --batteryState charged --batteryLevel 100 --cellularBars 4 || true
+          mkdir -p shots
+          for S in start hjem kvitteringer mappe kvittering dagligvare faktura varer gruppe vare romme prosjekter prosjekt okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom; do
+            xcrun simctl terminate "$UDID" $BID 2>/dev/null || true
+            xcrun simctl launch "$UDID" $BID -demo $S >/dev/null
+            case $S in skann|tvil) sleep 14;; hjem|start) sleep 8;; *) sleep 5;; esac
+            xcrun simctl io "$UDID" screenshot "shots/$S.png" >/dev/null 2>&1
+          done
+          xcrun simctl ui "$UDID" appearance dark
+          for S in hjem varer kvittering; do
+            xcrun simctl terminate "$UDID" $BID 2>/dev/null || true
+            xcrun simctl launch "$UDID" $BID -demo $S >/dev/null; sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/mork-$S.png" >/dev/null 2>&1
+          done
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size accessibility-large
+          for S in hjem varer kvittering; do
+            xcrun simctl terminate "$UDID" $BID 2>/dev/null || true
+            xcrun simctl launch "$UDID" $BID -demo $S >/dev/null; sleep 6
+            xcrun simctl io "$UDID" screenshot "shots/stor-$S.png" >/dev/null 2>&1
+          done
+      - name: Lagre resultat i grenen utdata
+        if: always()
+        run: |
+          mkdir -p shots; cp build.log test.log shots/ 2>/dev/null || true
+          find ~/Library/Logs/DiagnosticReports -name "FullKontroll*" -exec cp {} shots/ \; 2>/dev/null || true
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          git checkout --orphan utdata; git rm -rf --cached . >/dev/null
+          git add -f shots; git commit -qm "Resultat ${{ github.sha }}"; git push -qf origin utdata
