@@ -1,0 +1,29 @@
+name: Kjernetester
+
+# Tolking, utregninger og fletting er ren Swift og testes på Linux. Det går raskt og venter ikke på en Mac.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kjerne-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  kjerne:
+    runs-on: ubuntu-latest
+    container: swift:6.1
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test
+        run: |
+          mkdir -p pakke/Tests/KjerneTests
+          cp FullKontroll/Core/*.swift Tests/CoreTests.swift Tests/HouseholdTests.swift Tests/Samples.swift pakke/Tests/KjerneTests/
+          sed -i '/@testable import FullKontroll/d' pakke/Tests/KjerneTests/*.swift
+          printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Kjerne", targets: [.testTarget(name: "KjerneTests")])' > pakke/Package.swift
+          cd pakke && swift test -Xswiftc -O

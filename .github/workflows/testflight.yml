@@ -1,0 +1,159 @@
+name: TestFlight
+
+# Kjøres manuelt fra Actions-fanen, eller automatisk ved push til main
+# når App Store Connect-secrets er lagt inn.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  upload:
+    runs-on: macos-15
+    env:
+      HAS_SECRETS: ${{ secrets.ASC_KEY_P8 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        if: env.HAS_SECRETS == 'true'
+
+      - name: Hopp over (secrets mangler)
+        if: env.HAS_SECRETS != 'true'
+        run: echo "App Store Connect-secrets er ikke lagt inn ennå. Hopper over TestFlight."
+
+      - name: Velg nyeste Xcode
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode*.app | sort -V | tail -1)"
+          xcodebuild -version
+
+      - name: Installer XcodeGen og lag prosjekt
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Legg API-nøkkel på disk
+        if: env.HAS_SECRETS == 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/keys"
+          printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/keys/AuthKey.p8"
+
+      - name: Sjekk formatet på secrets (viser ingen verdier)
+        if: env.HAS_SECRETS == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          K="$RUNNER_TEMP/keys/AuthKey.p8"
+          echo "ASC_KEY_ID lengde: ${#ASC_KEY_ID} (skal være 10)"
+          echo "APPLE_TEAM_ID lengde: ${#APPLE_TEAM_ID} (skal være 10)"
+          if [[ "$ASC_ISSUER_ID" =~ ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$ ]]; then
+            echo "ASC_ISSUER_ID: riktig format"
+          else
+            echo "ASC_ISSUER_ID: FEIL format (lengde ${#ASC_ISSUER_ID})"
+          fi
+          grep -q -- "-----BEGIN PRIVATE KEY-----" "$K" && echo "P8: BEGIN-linje funnet" || echo "P8: BEGIN-linje MANGLER"
+          grep -q -- "-----END PRIVATE KEY-----" "$K" && echo "P8: END-linje funnet" || echo "P8: END-linje MANGLER"
+          echo "P8 antall linjer: $(wc -l < "$K")"
+          if openssl pkey -in "$K" -noout 2>/dev/null; then echo "P8: gyldig nøkkel"; else echo "P8: UGYLDIG nøkkel"; fi
+
+      - name: Test innlogging mot App Store Connect (viser ingen verdier)
+        if: env.HAS_SECRETS == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install --quiet pyjwt cryptography
+          python3 - <<'PY'
+          import os, time, json, urllib.request, urllib.error, jwt
+          key = open(os.path.join(os.environ["RUNNER_TEMP"], "keys", "AuthKey.p8")).read()
+          now = int(time.time())
+          token = jwt.encode({"iss": os.environ["ASC_ISSUER_ID"], "iat": now, "exp": now + 600,
+                              "aud": "appstoreconnect-v1"}, key, algorithm="ES256",
+                             headers={"kid": os.environ["ASC_KEY_ID"], "typ": "JWT"})
+          url = "https://api.appstoreconnect.apple.com/v1/apps?filter[bundleId]=com.anderkdobelikethat.fullkontroll"
+          req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token})
+          try:
+              with urllib.request.urlopen(req) as r:
+                  data = json.load(r)
+                  print("Innlogging OK. Apper med denne Bundle ID-en:", len(data.get("data", [])))
+          except urllib.error.HTTPError as e:
+              print("Innlogging FEILET med HTTP", e.code)
+              body = e.read().decode()[:400]
+              print(body)
+          PY
+
+      - name: Arkiver (usignert)
+        if: env.HAS_SECRETS == 'true'
+        # Arkivet bygges usignert. Signering for App Store skjer i eksport-steget
+        # (skybasert signering), så det trengs ingen registrert testtelefon.
+        run: |
+          xcodebuild archive \
+            -project FullKontroll.xcodeproj \
+            -scheme FullKontroll \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/FullKontroll.xcarchive" \
+            DEVELOPMENT_TEAM="${{ secrets.APPLE_TEAM_ID }}" \
+            CODE_SIGNING_ALLOWED=NO \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}"
+
+      - name: Ad hoc-signer rammeverk i arkivet
+        if: env.HAS_SECRETS == 'true'
+        # Arkivet er usignert. Eksport-steget signerer bare kode som allerede har en
+        # signatur, så vi gir rammeverk og appen en midlertidig ad hoc-signatur.
+        run: |
+          APP="$RUNNER_TEMP/FullKontroll.xcarchive/Products/Applications/FullKontroll.app"
+          for fw in "$APP"/Frameworks/*.framework; do
+            [ -e "$fw" ] || continue
+            codesign -dv "$fw" 2>&1 | head -3 || true
+            codesign --force --sign - --timestamp=none "$fw"
+          done
+          # Deling i husstanden krever iCloud-rettigheter. Prøv med dem først.
+          plutil -replace HusstandKlar -bool YES "$APP/Info.plist"
+          codesign --force --sign - --timestamp=none --entitlements Config/Husstand.entitlements "$APP"
+
+      - name: Last opp til TestFlight
+        if: env.HAS_SECRETS == 'true'
+        run: |
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>iCloudContainerEnvironment</key><string>Production</string>
+          </dict></plist>
+          PLIST
+          eksporter() {
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/FullKontroll.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
+            -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
+            -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
+          }
+          if eksporter 2>&1 | tee eksport.log && [ "${PIPESTATUS[0]}" = 0 ]; then echo "::notice::Lastet opp med deling i husstanden."; exit 0; fi
+          # Bare manglende iCloud-oppsett hos Apple gir et nytt forsøk uten deling. Andre feil skal stoppe bygget.
+          if ! grep -qiE "icloud|aps-environment|entitlement|provisioning profile|capabilit" eksport.log; then exit 1; fi
+          echo "::warning::iCloud er ikke satt opp for appen hos Apple. Laster opp uten deling i husstanden."
+          APP="$RUNNER_TEMP/FullKontroll.xcarchive/Products/Applications/FullKontroll.app"
+          plutil -replace HusstandKlar -bool NO "$APP/Info.plist"
+          sed -i '' '/iCloudContainerEnvironment/d' "$RUNNER_TEMP/ExportOptions.plist"
+          codesign --force --sign - --timestamp=none "$APP"
+          eksporter
+
+      - name: Rydd bort nøkkel
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/keys"
