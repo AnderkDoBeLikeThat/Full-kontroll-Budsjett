@@ -13,7 +13,7 @@ enum Stores {
         ICA=ica maxi,ica supermarket;Willys=willys;Eurocash=eurocash;Nordby Supermarket=nordby supermarket;Coop=coop
         """),
         (.byggevare, """
-        Obs BYGG=obs bygg,coop byggmix,=obsbygg,extra bygg;Byggmax=byggmax;MAXBO=maxbo;Byggmakker=byggmakker;Montér=montér,monter;XL-BYGG=xl bygg;
+        Obs BYGG=obs bygg,coop obs bygg,coop byggmix,=obsbygg,extra bygg;Byggmax=byggmax;MAXBO=maxbo;Byggmakker=byggmakker;Montér=montér,monter;XL-BYGG=xl bygg;
         Byggtorget=byggtorget;Bygger'n=bygger n,byggern;Optimera=optimera;Neumann Bygg=neumann bygg;Gausdal Landhandleri=gausdal landhandleri;
         Flisekompaniet=flisekompaniet;Modena=modena fliser;Megaflis=megaflis;Fargerike=fargerike;Happy Homes=happy homes;Flügger=flügger;
         Bademiljø=bademiljø;VVS Eksperten=vvs eksperten;Comfort=comfort rørlegger;Bauhaus=bauhaus;Byggeriet=byggeriet;Ahlsell=ahlsell;

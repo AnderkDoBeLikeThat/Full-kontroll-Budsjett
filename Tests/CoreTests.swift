@@ -452,4 +452,21 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(ReceiptParser.parse(text: "BankAxept     698,70\nTakk for handelen").lines.isEmpty)
         XCTAssertEqual(ReceiptParser.denoise("Totaltnok"), "TOTALT NOK")
     }
+
+    func testArticleNumbersAndUnitPriceFirst() {
+        let t = """
+        Coop Obs Bygg Alna
+        05.11.2026 18:22 Kasse 4
+        7048652321 GIPSPLATE 13MM 120X240     119,00
+                   8 STK                      952,00
+        19-5522 Avløpsrør 110mm 2m    3     189,00     567,00
+        Medlemsrabatt                         -50,00
+        Totalt (12 artikler)                1 469,00
+        Bank:                               1 469,00
+        """
+        let r = ReceiptParser.parse(text: t, now: Fmt.calendar.date(from: DateComponents(year: 2026, month: 12, day: 30))!)
+        XCTAssertEqual(r.store, "Obs BYGG"); XCTAssertTrue(r.exact)
+        XCTAssertEqual(r.lines.map(\.quantity), [8, 3]); XCTAssertEqual(r.lines.first?.name, "Gipsplate 13 mm 120x240")
+        XCTAssertEqual(r.lines.last?.name, "Avløpsrør 110 mm 2 m")
+    }
 }

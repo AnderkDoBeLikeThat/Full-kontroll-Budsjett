@@ -251,6 +251,8 @@ enum ReceiptParser {
             s = s.replacingOccurrences(of: m[1], with: "  ")
         }
         s = Rx.replace(#"^\s*(?:art\.?|vare\.?|varenr\.?)?\s*\d{4,7}\s+(?=\S*[a-zæøå])"#, in: s, with: "")
+        // Varenummer foran navnet («19-5522 Avløpsrør», «0026385012 BILLY»)
+        s = Rx.replace(#"^\s*(?:\d{2,3}-\d{3,4}|\d{8,14})\s+(?=\S*[a-zæøå])"#, in: s, with: "")
         s = Rx.replace(#"\s*(?:kr\.?|nok)\s*$"#, in: s, with: "")
         // «19,90-» betyr minus 19,90
         s = Rx.replace(#"(\d+(?:[ .]\d{3})*[,.]\d{2})\s?-\s*$"#, in: s, with: "-$1")
@@ -435,6 +437,11 @@ enum ReceiptParser {
                 } else if it.ean != nil {
                     pending?.ean = it.ean
                 }
+            } else if let last = lines.indices.last, it.price == nil, !detailed, let m = Rx.first(#"^\W*(\d{1,4})\s*("# + units + #")\.?\s+"# + money + #"\s*$"#, in: raw),
+                      let q = Double(m[1]), q > 1, let t = amount(m[3]), near(q * Double(lines[last].total + lines[last].discount), Double(t)) {
+                // Enhetspris på raden over, mengde og sum her: «GIPSPLATE 119,00 / 8 STK 952,00»
+                lines[last].quantity = q; lines[last].unit = canonicalUnit(m[2]) ?? "stk"; lines[last].total = t; detailed = true
+                if let b = lines[last].box, lines[last].page == row.page { lines[last].box = b.union(row.box) }
             } else if let last = lines.indices.last {
                 if let q = it.quantity, let p = it.price, !detailed {
                     let sum = q * Double(p)

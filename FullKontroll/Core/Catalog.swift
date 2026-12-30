@@ -166,14 +166,14 @@ enum Catalog {
     Data og telefon|💻|=pc,laptop,=mac,macbook,iphone,ipad,mobil,mobildeksel,deksel,skjermbeskytter,tastatur,=mus,datamus,=ssd,minnekort,minnepenn,=lader,ladere,powerbank,router,skriver,blekkpatron,=toner,skjerm
     Lyd og bilde|🎧|hodetelefon,hodetelefoner,høyttaler,=tv,=airpods,soundbar,ørepropper,chromecast,=sonos,kamera,playstation,=xbox,nintendo
     Hvitevarer|🧺|vaskemaskin,tørketrommel,kjøleskap,fryser,oppvaskmaskin,komfyr,stekeovn,platetopp,mikrobølgeovn,støvsuger,kaffetrakter,vannkoker,brødrister,airfryer,hurtigmikser,stavmikser,=strykejern,kjøkkenmaskin
-    Møbler|🛋️|=sofa,=stol,stoler,=bord,skap,kommode,=seng,madrass,overmadrass,hylle,reol,bokhylle,=billy,=kallax,nattbord,spisebord,skrivebord,garderobe,skuff,benkeplate
+    Møbler|🛋️|=sofa,sidebord,salongbord,lampebord,=stol,stoler,=bord,skap,kommode,=seng,madrass,overmadrass,hylle,reol,bokhylle,=billy,=kallax,nattbord,spisebord,skrivebord,garderobe,skuff,benkeplate
     Tekstiler|🛏️|sengetøy,=laken,laken,håndkle,håndklær,=dyne,dyne,=pute,puter,gardin,gardiner,pledd,teppe,dørmatte,putevar,duk
     Interiør|🖼️|ramme,=vase,lykt,lysestake,=bilde,speil,kurv,oppbevaringsboks,oppbevaring,julepynt,=pynt,dekor,klokke
     # Klær
     Klær|👕|bukse,=jeans,genser,t-skjorte,tskjorte,skjorte,=topp,jakke,kjole,=skjørt,shorts,sokker,sokk,undertøy,boxer,truse,=bh,strømpebukse,=lue,votter,skjerf,=ull,ullundertøy,pysjamas,regnjakke,=dress,=slips,belte,=caps,parkas
     Sko|👟|=sko,sko,joggesko,støvler,sandaler,tøfler,skolisser,=støvel,vintersko,impregnering sko
     # Fritid
-    Sport og friluft|⛷️|=ski,skismøring,=swix,sovepose,=telt,fiske,fiskestang,=sluk fiske,sykkel,sykkelslange,=ball,fotball,treningsmatte,manualer,ryggsekk,sekk,turmat,=gass,primus,drikkeflaske,golfballer,hodelykt
+    Sport og friluft|⛷️|=ski,skistaver,staver,skisko,langrennsski,skismøring,=swix,sovepose,=telt,fiske,fiskestang,=sluk fiske,sykkel,sykkelslange,=ball,fotball,treningsmatte,manualer,ryggsekk,sekk,turmat,=gass,primus,drikkeflaske,golfballer,hodelykt
     Bøker og papir|📚|=bok,pocketbok,notatbok,=penn,penner,blyant,avis,magasin,blad,ukeblad,konvolutt,frimerke,frimerker,=porto,julekort,gavepapir,gavekort,kort gratulasjon,tusj,=viskelær,skrivebok,kopipapir
     # Kafé og servering
     Restaurantmat|🍽️|kebab,middag,lunsj,meny,forrett,dessert,pasta carbonara,=wok kylling,frokostbuffet,buffet,=pai,sandwich,=bagel,panini,big mac,cheeseburger,mcfeast,=whopper,pommes
