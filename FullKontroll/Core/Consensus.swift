@@ -105,7 +105,7 @@ enum Consensus {
             if best.unclear.contains(l.id), let now = best.lines.first(where: { $0.id == l.id }) {
                 // Leste flertallet et antall som går opp med prisen, er det greit. Ellers må brukeren svare.
                 let sure = now.quantity != 1 && (q.first { $0.0 == now.quantity }?.1 ?? 0) * 2 > n
-                if !sure { best.doubts.append(Doubt(field: .quantity(l.id), question: "Hvor mange «\(l.name)» kjøpte du?", quantities: q.prefix(4).map(\.0).sorted())) }
+                if !sure { best.doubts.append(Doubt(field: .quantity(l.id), question: "Hvor mange «\(l.name)» kjøpte du?", quantities: Array(Set(q.prefix(4).map(\.0) + ReceiptParser.likelyCounts(l.total).prefix(2))).sorted())) }
             }
             // Navn: velg stavemåten flest er enige om, helst en appen kjenner.
             let names = votes(others.map { $0?.name })

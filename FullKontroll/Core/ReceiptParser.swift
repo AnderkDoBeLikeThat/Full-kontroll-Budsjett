@@ -482,7 +482,27 @@ enum ReceiptParser {
             if lines.contains(where: { l in l.page == r.page && l.box.map { $0.y - 0.0005 <= b.midY && $0.maxY + 0.0005 >= b.midY } ?? false }) { continue }
             if let above = lines.last(where: { l in l.page == r.page && (l.box?.midY ?? 1) < b.midY }) { out.insert(above.id) }
         }
+        // Raden med antall kan være helt borte. Det merkes bare på kvitteringer der andre varer har slike rader.
+        guard lines.contains(where: { $0.quantity > 1 }) else { return out }
+        let single = lines.filter { $0.quantity == 1 && $0.unit == "stk" && !$0.isDeposit && $0.total > 0 }
+        for l in single where l.discount == 0 && !likelyCounts(l.total).isEmpty { out.insert(l.id) }
+        let steps = rows.prefix(end).indices.dropFirst().filter { rows[$0].page == rows[$0 - 1].page }.map { ($0, rows[$0].box.midY - rows[$0 - 1].box.midY) }
+        if steps.count >= 4 {
+            let normal = steps.map(\.1).sorted()[steps.count / 2]
+            // Mange store mellomrom er bare måten kvitteringen er laget på.
+            let holes = steps.filter { $0.1 > normal * 1.75 }
+            if holes.count <= 2 { for (i, _) in holes {
+                let b = rows[i - 1].box
+                if let l = single.last(where: { l in l.page == rows[i].page && l.box.map { $0.y <= b.midY && $0.maxY >= b.midY } ?? false }) { out.insert(l.id) }
+            } }
+        }
         return out
+    }
+
+    /// Butikkpriser slutter nesten alltid på 90, 50 eller 00 øre. 449,10 for én vare er derfor trolig 9 x 49,90.
+    static func likelyCounts(_ total: Ore) -> [Double] {
+        guard total > 1000, ![0, 50, 90, 95, 99].contains(total % 100) else { return [] }
+        return (2...24).filter { total % $0 == 0 && total / $0 >= 500 && total / $0 % 100 == 90 }.map(Double.init)
     }
 
     private static func priceless(_ rows: [TextRow], lines: [ReceiptLine], end: Int) -> [String] {

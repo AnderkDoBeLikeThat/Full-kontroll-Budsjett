@@ -4,6 +4,15 @@ import XCTest
 #endif
 
 final class CoreTests: XCTestCase {
+    /// Raden «9 stk x 49,90» var usynlig for alle lesingene. Da skal appen spørre, ikke tro at det var én.
+    func testLostCountRowIsAsked() {
+        let text = "BILTEMA\nKvittering 1043 12.03.2026\nARBEIDSHANSKER STR 10  478,80\n12 stk x 39,90\nSPYLERVÆSKE 4L  449,10\nTOTALT NOK  927,90\nBankAxept  927,90"
+        let r = Consensus.combine(Array(repeating: ReceiptParser.parse(text: text), count: 3))
+        XCTAssertEqual(r.total, 92_790)
+        XCTAssertTrue(r.doubts.contains { if case .quantity = $0.field { return $0.quantities == [1, 9] }; return false }, "\(r.doubts)")
+        XCTAssertTrue(ReceiptParser.likelyCounts(2_540).isEmpty && ReceiptParser.likelyCounts(4_990).isEmpty)
+    }
+
     let now = Fmt.calendar.date(from: DateComponents(year: 2026, month: 12, day: 30, hour: 12))!
     func day(_ y: Int, _ m: Int, _ d: Int) -> Date { Fmt.calendar.date(from: DateComponents(year: y, month: m, day: d, hour: 12))! }
     func same(_ a: Date?, _ b: Date, _ line: UInt = #line) {
