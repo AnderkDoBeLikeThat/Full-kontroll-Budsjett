@@ -56,12 +56,14 @@ struct HomeView: View {
 
     @ViewBuilder private func heroFree(_ s: MonthSummary, day: Ore, free: Ore) -> some View {
         let days: String = "\(s.daysLeft) \(s.daysLeft == 1 ? "dag" : "dager")"
+        let after: Ore = store.data.billsAfterMonth(s, now: Date())
         let title: String = free >= 0 ? "Trygt å bruke per dag" : "Over det du har denne måneden"
         let detail: String = free >= 0 ? "\(Fmt.kr(free, exact: false)) igjen, \(days) til \(Fmt.dayMonth(s.period.end))" : "\(days) igjen av måneden"
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.subheadline.weight(.medium)).opacity(0.85)
             Text(Fmt.kr(free >= 0 ? day : -free, exact: false)).figure(50)
             Text(detail).font(.subheadline).opacity(0.85)
+            if after > 0 { Label("Sett av \(Fmt.kr(after, exact: false)) til regninger rett etter \(Fmt.dayMonth(s.period.end))", systemImage: "calendar.badge.exclamationmark").font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading).padding(.top, 4) }
         }
         heroBar(s, free: free)
         ViewThatFits(in: .horizontal) {

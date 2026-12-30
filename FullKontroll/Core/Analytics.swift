@@ -241,6 +241,14 @@ extension AppData {
         return (upcomingRecurring(until: end, from: now) + bills).sorted { $0.date < $1.date }
     }
 
+    /// Regninger like etter månedsskiftet, når det nærmer seg. De må ofte betales av pengene som er igjen nå.
+    func billsAfterMonth(_ s: MonthSummary, now: Date) -> Ore {
+        guard s.daysLeft <= 10 else { return 0 }
+        let next = upcoming(days: s.daysLeft + 7, now: now).filter { $0.date >= s.period.end }
+        let pay = next.first { $0.isIncome }?.date ?? .distantFuture
+        return next.filter { !$0.isIncome && $0.date < pay }.reduce(0) { $0 + $1.amount }
+    }
+
     func summary(now: Date) -> MonthSummary {
         let p = Period.month(containing: now, startDay: settings.monthStart)
         let c = Fmt.calendar
