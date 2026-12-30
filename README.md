@@ -9,8 +9,9 @@ Norsk iPhone-app for privatøkonomi. Ta bilde av kvitteringen, så leser telefon
 - **Prosjekter** som oppussing eller ferie, med eget budsjett og PDF-rapport.
 - **Kjøp uten kvittering:** skriv «2 melk og 3 tec7 på Byggmax i går», eller bare en sum.
 - **Økonomi:** budsjett, faste poster, sparemål, garanti, bytterett, handleliste og egen prisvekst.
+- **Husstand:** del kvitteringer, budsjett og handleliste med dem du bor med. Alle bruker sin egen telefon, og endringer deles gjennom iCloud.
 
-Alt lagres på telefonen. Ingen innlogging, reklame eller sporing.
+Alt lagres på telefonen, og i iCloud bare hvis du starter eller blir med i en husstand. Ingen egen innlogging, reklame eller sporing.
 
 ## Kode
 | Mappe | Innhold |
@@ -18,6 +19,13 @@ Alt lagres på telefonen. Ingen innlogging, reklame eller sporing.
 | `FullKontroll/Core` | Tolking, varegrupper og utregninger i ren Swift |
 | `FullKontroll/Services` | Tekstgjenkjenning, lagring, varsler, PDF |
 | `FullKontroll/Views` | Skjermene i SwiftUI |
+| `Config` | iCloud-rettigheter og databaseskjema for husstanden |
 | `Tests` | Tester, også ekte tekstgjenkjenning på tegnede kvitteringer |
 
 Prosjektet lages med `xcodegen generate`. GitHub Actions bygger og tester hver gren under `claude/`. Skriv `[bilder]` i meldingen for skjermbilder. Push til `main` laster opp til TestFlight og krever `APPLE_TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER_ID` og `ASC_KEY_P8` som secrets.
+
+## Slå på deling i husstanden
+Dette gjøres én gang hos Apple. Uten det bygges appen uten deling, og resten virker som før.
+1. På developer.apple.com, under Identifiers: åpne `com.anderkdobelikethat.fullkontroll`, slå på **iCloud** (med CloudKit) og **Push Notifications**, og lag containeren `iCloud.com.anderkdobelikethat.fullkontroll`.
+2. På icloud.developer.apple.com: velg containeren, importer `Config/husstand.ckdb` under Development, og velg **Deploy Schema Changes** til Production.
+3. Kjør «TestFlight» på nytt under Actions.

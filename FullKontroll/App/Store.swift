@@ -150,6 +150,7 @@ final class Store: ObservableObject {
 
     func deleteEverything() {
         Storage.deleteImages(data.receipts.flatMap(\.pages))
+        try? FileManager.default.removeItem(at: Storage.root.appendingPathComponent("for-husstand.json"))
         let p = Project(name: "Dagligdags", symbol: "cart.fill", color: 0)
         update { d in d = AppData(); d.projects = [p]; d.everydayProjectID = p.id; d.settings.onboarded = true }
     }
