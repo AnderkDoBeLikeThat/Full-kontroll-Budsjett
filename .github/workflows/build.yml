@@ -19,17 +19,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Fordelt på flere Mac-typer, så én lang kø hos GitHub ikke stopper alt. Alle er gratis for offentlige repoer.
-        include:
-          - { del: test1, mac: macos-26 }
-          - { del: test2, mac: macos-15 }
-          - { del: test3, mac: macos-15-intel }
-          - { del: bilder1, mac: macos-26 }
-          - { del: bilder2, mac: macos-26-intel }
+        del: [test1, test2, test3, bilder1, bilder2]
     env:
       DEL: ${{ matrix.del }}
       MELDING: ${{ github.event.head_commit.message }}
-    runs-on: ${{ matrix.mac }}
+    runs-on: macos-15
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -79,9 +73,14 @@ jobs:
           mkdir -p shots
           ta() { # navn prefiks
             xcrun simctl terminate "$UDID" $BID 2>/dev/null || true
-            xcrun simctl launch "$UDID" $BID -demo $1 >/dev/null
+            xcrun simctl launch "$UDID" $BID -demo $1 >/dev/null; T=$SECONDS
             case $1 in tvil) sleep 30;; skann) sleep 15;; hjem|start) sleep 8;; *) sleep 5;; esac
-            xcrun simctl io "$UDID" screenshot "shots/$2$1.png" >/dev/null 2>&1
+            # Bare oppstartsflaten er en liten fil. Vent da videre, og noter hvor lang tid appen brukte på å komme fram.
+            for N in 1 2 3 4 5 6 7 8; do
+              xcrun simctl io "$UDID" screenshot "shots/$2$1.png" >/dev/null 2>&1
+              [ "$(stat -f%z "shots/$2$1.png")" -gt 100000 ] && break
+              echo "$2$1 tom etter $((SECONDS - T)) s" | tee -a shots/tomme.log; sleep 4
+            done
           }
           case $DEL in
             bilder1) for S in start hjem kvitteringer mappe kvittering dagligvare faktura varer gruppe vare romme prosjekter prosjekt; do ta $S; done
