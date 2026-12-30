@@ -34,13 +34,15 @@ final class Store: ObservableObject {
 
     init(demo: AppData? = nil) {
         isDemo = demo != nil
-        data = demo ?? Storage.load() ?? AppData()
+        let loaded = demo ?? Storage.load()
+        data = loaded ?? AppData()
         if data.projects.isEmpty {
             let p = Project(name: "Dagligdags", symbol: "cart.fill", color: 0)
             data.projects = [p]; data.everydayProjectID = p.id
         }
         tick()
-        if !isDemo { Storage.cleanImages(keeping: Set(data.receipts.flatMap(\.pages))) }
+        // Uten lesbare data vet vi ikke hvilke bilder som er i bruk, så da ryddes ingenting.
+        if !isDemo && loaded != nil { Storage.cleanImages(keeping: Set(data.receipts.flatMap(\.pages))) }
     }
 
     func update(_ change: (inout AppData) -> Void) {
@@ -51,6 +53,9 @@ final class Store: ObservableObject {
         remindTask = Task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { Reminders.reschedule(data) } }
     }
     private var remindTask: Task<Void, Never>?
+
+    /// Prøver på nytt når appen kommer fram, hvis dataene ikke var tilgjengelige ved start.
+    func reloadIfLocked() { if !isDemo, Storage.locked, let d = Storage.load() { data = d; tick() } }
 
     func flush() { if !isDemo { Storage.save(data, wait: true) } }
 
@@ -80,13 +85,14 @@ final class Store: ObservableObject {
         }
         r.kind = p.kind; r.vat = p.vat; r.lines = p.lines; r.text = p.text; r.invoice = p.invoice
         if r.kind == .receipt { r.invoice = nil }
-        return Draft(receipt: r, images: out.pages, doubts: p.doubts, passes: p.passes, proven: p.balances)
+        return Draft(receipt: r, images: out.pages, doubts: p.doubts, passes: p.passes, proven: p.exact)
     }
 
     @discardableResult
     func save(_ draft: Draft) -> UUID {
         var r = draft.receipt
         r.pages = draft.images.compactMap { Storage.saveImage($0) }
+        if r.pages.count < draft.images.count { say("Bildet ble ikke lagret. Sjekk om telefonen er full.") }
         if r.store.trimmingCharacters(in: .whitespaces).isEmpty { r.store = "Ukjent butikk" }
         update { d in
             d.link(&r)

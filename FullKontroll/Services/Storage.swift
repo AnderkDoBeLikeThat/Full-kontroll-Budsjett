@@ -13,9 +13,16 @@ enum Storage {
 
     // MARK: Data
 
+    /// Filen finnes, men kan ikke leses nå (telefonen er ikke låst opp ennå). Da må ingenting skrives eller ryddes.
+    private(set) static var locked = false
+
     static func load() -> AppData? {
+        locked = false
         for url in [dataURL, backupURL] {
-            guard let raw = try? Data(contentsOf: url) else { continue }
+            guard let raw = try? Data(contentsOf: url) else {
+                if FileManager.default.fileExists(atPath: url.path) { locked = true; return nil }
+                continue
+            }
             if let d = try? JSONDecoder().decode(AppData.self, from: raw) { return d }
             // Ta vare på en fil som ikke kan leses, i stedet for å skrive over den.
             let kept = root.appendingPathComponent("ulesbar-\(Int(Date().timeIntervalSince1970)).json")
@@ -27,6 +34,7 @@ enum Storage {
     private static let queue = DispatchQueue(label: "fullkontroll.lagring", qos: .utility)
 
     static func save(_ d: AppData, wait: Bool = false) {
+        guard !locked else { return }
         let work = {
             guard let raw = try? JSONEncoder().encode(d) else { return }
             let fm = FileManager.default

@@ -46,7 +46,7 @@ struct RootView: View {
         .onAppear { if store.data.settings.lock { locked = true; unlock() } }
         .onChange(of: phase) { _, p in
             switch p {
-            case .active: covered = false; store.tick(); if locked { unlock() }
+            case .active: covered = false; store.reloadIfLocked(); store.tick(); if locked { unlock() }
             case .inactive: covered = store.data.settings.lock
             case .background: store.flush(); if store.data.settings.lock { locked = true }
             @unknown default: break
