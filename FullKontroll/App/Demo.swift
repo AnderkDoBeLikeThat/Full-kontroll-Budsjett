@@ -34,6 +34,8 @@ enum Demo {
         case "priser": route = .prices
         case "handleliste": route = .shopping
         case "innstillinger": route = .settings
+        case "husstand": route = .household; s.household.preview()
+        case "husstand-av": route = .household
         case "maneder": route = .months
         case "spor": question = "Hvor mye fugemasse har jeg kjøpt i år?"; s.askOpen = true
         case "leggtil": s.scan = ScanRequest()

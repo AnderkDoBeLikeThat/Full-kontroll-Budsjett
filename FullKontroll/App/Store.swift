@@ -31,6 +31,7 @@ final class Store: ObservableObject {
     @Published var toast: String?
     /// Demodata lagres aldri over ekte data.
     let isDemo: Bool
+    private(set) lazy var household = HouseholdSync(store: self)
 
     init(demo: AppData? = nil) {
         isDemo = demo != nil
@@ -49,6 +50,15 @@ final class Store: ObservableObject {
         change(&data)
         guard !isDemo else { return }
         Storage.save(data)
+        household.localChanged()
+        remindTask?.cancel()
+        remindTask = Task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { Reminders.reschedule(data) } }
+    }
+    /// Endringer fra de andre i husstanden.
+    func receive(_ change: (inout AppData) -> Void) {
+        change(&data)
+        Storage.save(data)
+        tick()
         remindTask?.cancel()
         remindTask = Task { try? await Task.sleep(for: .seconds(1)); if !Task.isCancelled { Reminders.reschedule(data) } }
     }
@@ -93,6 +103,7 @@ final class Store: ObservableObject {
         var r = draft.receipt
         r.pages = draft.images.compactMap { Storage.saveImage($0) }
         if r.pages.count < draft.images.count { say("Bildet ble ikke lagret. Sjekk om telefonen er full.") }
+        r.by = data.settings.myName
         if r.store.trimmingCharacters(in: .whitespaces).isEmpty { r.store = "Ukjent butikk" }
         update { d in
             d.link(&r)

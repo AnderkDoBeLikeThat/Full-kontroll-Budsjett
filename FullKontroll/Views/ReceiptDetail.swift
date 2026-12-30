@@ -98,6 +98,8 @@ struct ReceiptDetail: View {
                     Text(Fmt.kr(r.total)).figure(narrow ? 24 : 32)
                     Text(Fmt.date(r.date) + (r.kind == .invoice ? ", faktura" : "")).foregroundStyle(Color.soft)
                     if let p = store.data.project(r.projectID) { Label(p.name, systemImage: p.symbol).font(.subheadline).foregroundStyle(Color.soft).padding(.top, 2) }
+                    if let by = r.by, by != store.data.settings.myName { Label("Lagt inn av \(by)", systemImage: "person.fill").font(.subheadline).foregroundStyle(Color.soft) }
+                    if images.isEmpty && !r.pages.isEmpty && store.household.isOn { Label("Bildet hentes fra iCloud", systemImage: "icloud.and.arrow.down").font(.subheadline).foregroundStyle(Color.soft) }
                 }
                 if r.kind == .invoice { InvoiceBox(receipt: r) }
                 if narrow { compact(r) } else {

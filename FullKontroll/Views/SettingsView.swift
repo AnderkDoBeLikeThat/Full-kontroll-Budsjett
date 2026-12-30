@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject var store: Store
+    @EnvironmentObject var home: HouseholdSync
     @State private var share: ShareItem?
     @State private var importing = false
     @State private var pending: URL?
@@ -12,6 +13,9 @@ struct SettingsView: View {
 
     var body: some View {
         List {
+            Section {
+                NavigationLink(value: Route.household) { HStack { label("Husstand", "person.2.fill", 0); Spacer(); Text(home.isOn ? "Deles" : "Av").foregroundStyle(Color.soft) } }
+            } footer: { Text("Del kvitteringer, budsjett og handleliste med dem du bor med.") }
             Section("Trygghet") {
                 toggle("Lås appen med Face ID", "faceid", 0, \.lock)
                 Toggle(isOn: Binding(get: { store.data.settings.reminders }, set: { on in
@@ -23,10 +27,10 @@ struct SettingsView: View {
             } footer: { Text("Velg lønningsdagen din hvis du vil at budsjettet skal følge den.") }
             Section {
                 Button { backup() } label: { label("Lag sikkerhetskopi", "square.and.arrow.up", 0) }
-                Button { importing = true } label: { label("Hent inn sikkerhetskopi", "square.and.arrow.down", 4) }
+                Button { if home.isOn { error = shared } else { importing = true } } label: { label("Hent inn sikkerhetskopi", "square.and.arrow.down", 4) }
                 Button { export(Export.lines(store.data), "Full kontroll varer") } label: { label("Alle varer til Excel (CSV)", "tablecells", 10) }
                 Button { export(Export.money(store.data), "Full kontroll betalinger") } label: { label("Alle betalinger til Excel (CSV)", "tablecells", 10) }
-            } header: { Text("Dataene dine") } footer: { Text("Alt ligger bare på denne telefonen. Lagre en sikkerhetskopi i Filer eller iCloud Drive av og til. Den inneholder også bildene.") }
+            } header: { Text("Dataene dine") } footer: { Text((home.isOn ? "Dataene ligger på telefonene i husstanden og i iCloud." : "Alt ligger bare på denne telefonen.") + " Lagre en sikkerhetskopi i Filer eller iCloud Drive av og til. Den inneholder også bildene.") }
             if SmartSort.isAvailable {
                 Section { toggle("Sorter ukjente varer smartere", "sparkles", 6, \.smartAI) } footer: { Text("Bruker Apple Intelligence på telefonen. Beløp blir aldri endret av den.") }
             }
@@ -34,7 +38,7 @@ struct SettingsView: View {
                 Link(destination: URL(string: "https://anderkdobelikethat.github.io/full-kontroll/privacy.html")!) { label("Personvern", "hand.raised.fill", 11) }
                 HStack { label("Versjon", "info.circle.fill", 11); Spacer(); Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").foregroundStyle(Color.soft) }
             }
-            Section { Button("Slett alt innhold", role: .destructive) { wiping = true }.foregroundStyle(Color.bad) }
+            Section { Button("Slett alt innhold", role: .destructive) { if home.isOn { error = shared } else { wiping = true } }.foregroundStyle(Color.bad) }
         }
         .scrollContentBackground(.hidden).screen().navigationTitle("Innstillinger").navigationBarTitleDisplayMode(.inline)
         .overlay { if working { ProgressView("Vent litt …").padding(24).background(Color.card, in: RoundedRectangle(cornerRadius: 18)) } }
@@ -47,6 +51,8 @@ struct SettingsView: View {
         .confirmationDialog("Slette alt innhold?", isPresented: $wiping, titleVisibility: .visible) { Button("Slett alt", role: .destructive) { store.deleteEverything(); store.say("Alt er slettet") } } message: { Text("Alle kvitteringer, bilder, prosjekter og budsjetter slettes. Dette kan ikke angres.") }
     }
 
+    /// Å erstatte eller slette alt ville ellers skjedd hos alle.
+    private let shared = "Dataene deles med husstanden. Forlat husstanden først, så de andre ikke mister noe."
     private func label(_ t: String, _ s: String, _ c: Int) -> some View { HStack(spacing: 12) { Badge(symbol: s, color: .tint(c), size: 32); Text(t).foregroundStyle(Color.ink) } }
     private func set<T>(_ k: WritableKeyPath<AppSettings, T>) -> Binding<T> { Binding(get: { store.data.settings[keyPath: k] }, set: { v in store.update { $0.settings[keyPath: k] = v } }) }
     private func toggle(_ t: String, _ s: String, _ c: Int, _ k: WritableKeyPath<AppSettings, Bool>) -> some View { Toggle(isOn: set(k)) { label(t, s, c) } }

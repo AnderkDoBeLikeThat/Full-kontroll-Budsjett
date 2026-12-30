@@ -196,6 +196,8 @@ struct Receipt: Codable, Identifiable, Hashable {
     var returnBy: Date? = nil
     var warrantyUntil: Date? = nil
     var created = Date()
+    /// Hvem i husstanden som la den inn.
+    var by: String? = nil
 
     var lineSum: Ore { lines.reduce(0) { $0 + $1.total } }
     /// Stemmer varelinjene med totalen (tåler øreavrunding)?
@@ -236,6 +238,7 @@ struct Entry: Codable, Identifiable, Hashable {
     var date: Date
     var recurringID: UUID? = nil
     var note: String = ""
+    var by: String? = nil
 }
 
 enum Interval: String, Codable, CaseIterable, Identifiable {
@@ -316,6 +319,8 @@ struct AppSettings: Codable, Hashable {
     var smartAI = true
     /// Dagen budsjettmåneden starter, for eksempel lønningsdagen.
     var monthStart = 1
+    /// Navnet de andre i husstanden ser.
+    var myName: String? = nil
 }
 
 /// Alt brukeren har lagret.

@@ -115,7 +115,9 @@ jobs:
             codesign -dv "$fw" 2>&1 | head -3 || true
             codesign --force --sign - --timestamp=none "$fw"
           done
-          codesign --force --sign - --timestamp=none "$APP"
+          # Deling i husstanden krever iCloud-rettigheter. Prøv med dem først.
+          plutil -replace HusstandKlar -bool YES "$APP/Info.plist"
+          codesign --force --sign - --timestamp=none --entitlements Config/Husstand.entitlements "$APP"
 
       - name: Last opp til TestFlight
         if: env.HAS_SECRETS == 'true'
@@ -129,8 +131,10 @@ jobs:
             <key>teamID</key><string>${{ secrets.APPLE_TEAM_ID }}</string>
             <key>signingStyle</key><string>automatic</string>
             <key>manageAppVersionAndBuildNumber</key><false/>
+            <key>iCloudContainerEnvironment</key><string>Production</string>
           </dict></plist>
           PLIST
+          eksporter() {
           xcodebuild -exportArchive \
             -archivePath "$RUNNER_TEMP/FullKontroll.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
@@ -139,6 +143,16 @@ jobs:
             -authenticationKeyPath "$RUNNER_TEMP/keys/AuthKey.p8" \
             -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
             -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
+          }
+          if eksporter 2>&1 | tee eksport.log && [ "${PIPESTATUS[0]}" = 0 ]; then echo "::notice::Lastet opp med deling i husstanden."; exit 0; fi
+          # Bare manglende iCloud-oppsett hos Apple gir et nytt forsøk uten deling. Andre feil skal stoppe bygget.
+          if ! grep -qiE "icloud|aps-environment|entitlement|provisioning profile|capabilit" eksport.log; then exit 1; fi
+          echo "::warning::iCloud er ikke satt opp for appen hos Apple. Laster opp uten deling i husstanden."
+          APP="$RUNNER_TEMP/FullKontroll.xcarchive/Products/Applications/FullKontroll.app"
+          plutil -replace HusstandKlar -bool NO "$APP/Info.plist"
+          sed -i '' '/iCloudContainerEnvironment/d' "$RUNNER_TEMP/ExportOptions.plist"
+          codesign --force --sign - --timestamp=none "$APP"
+          eksporter
 
       - name: Rydd bort nøkkel
         if: always()

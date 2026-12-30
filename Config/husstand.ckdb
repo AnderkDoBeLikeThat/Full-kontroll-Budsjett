@@ -1,0 +1,17 @@
+DEFINE SCHEMA
+
+    RECORD TYPE Bilde (
+        enhet STRING,
+        fil   ASSET,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_creator"
+    );
+
+    RECORD TYPE Post (
+        enhet   STRING,
+        innhold ENCRYPTED BYTES,
+        GRANT WRITE TO "_creator",
+        GRANT CREATE TO "_icloud",
+        GRANT READ TO "_creator"
+    );

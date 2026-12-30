@@ -40,6 +40,12 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSCameraUsageDescription: Kameraet brukes til å ta bilde av kvitteringer og fakturaer. Bildene blir på telefonen din.
         NSFaceIDUsageDescription: Face ID brukes til å låse opp appen, slik at bare du ser økonomien din.
+        # Settes til true av testflight.yml når appen er signert med iCloud.
+        HusstandKlar: false
+        CKSharingSupported: true
+        UIBackgroundModes: [remote-notification]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
         LSSupportsOpeningDocumentsInPlace: false
         UIFileSharingEnabled: false
         CFBundleDocumentTypes:

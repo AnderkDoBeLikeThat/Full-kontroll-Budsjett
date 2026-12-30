@@ -246,7 +246,7 @@ struct EntryEditor: View {
         store.update { d in
             if let i = d.entries.firstIndex(where: { $0.id == entry.id }) { d.entries[i] = entry }
             else if let r = repeats { d.recurring.append(Recurring(title: entry.title, amount: entry.amount, isIncome: entry.isIncome, categoryID: entry.categoryID, interval: r, start: entry.date)) }
-            else { d.entries.append(entry) }
+            else { var e = entry; e.by = d.settings.myName; d.entries.append(e) }
         }
         store.tick(); Haptic.success(); dismiss()
     }

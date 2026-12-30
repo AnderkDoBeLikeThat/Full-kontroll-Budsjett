@@ -4,10 +4,11 @@ import AppIntents
 
 @main
 struct FullKontrollApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var store = Demo.store()
     var body: some Scene {
         WindowGroup {
-            RootView().environmentObject(store).tint(.brand).environment(\.locale, Locale(identifier: "nb_NO"))
+            RootView(home: store.household).environmentObject(store).environmentObject(store.household).tint(.brand).environment(\.locale, Locale(identifier: "nb_NO"))
         }
     }
 }
@@ -17,6 +18,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var phase
     @State private var locked = false
     @State private var covered = false
+    @ObservedObject var home: HouseholdSync
 
     var body: some View {
         ZStack {
@@ -43,10 +45,16 @@ struct RootView: View {
         }
         .fullScreenCover(item: $store.scan) { ScanFlow(request: $0).environmentObject(store) }
         .sheet(isPresented: $store.askOpen) { AskView().environmentObject(store) }
+        .sheet(isPresented: Binding(get: { home.invitation != nil }, set: { if !$0 { home.invitation = nil } })) {
+            if let m = home.invitation { JoinView(metadata: m).environmentObject(store).environmentObject(home) }
+        }
+        .alert("Husstand", isPresented: Binding(get: { home.problem != nil && home.invitation == nil }, set: { if !$0 { home.problem = nil } })) { Button("OK") {} } message: { Text(home.problem ?? "") }
+        .onReceive(NotificationCenter.default.publisher(for: AppDelegate.invited)) { _ in invited() }
+        .onAppear { if !store.isDemo { home.resume(); invited() } }
         .onAppear { if store.data.settings.lock { locked = true; unlock() } }
         .onChange(of: phase) { _, p in
             switch p {
-            case .active: covered = false; store.reloadIfLocked(); store.tick(); if locked { unlock() }
+            case .active: covered = false; store.reloadIfLocked(); if !store.isDemo { home.resume(); home.wake() }; store.tick(); if locked { unlock() }
             case .inactive: covered = store.data.settings.lock
             case .background: store.flush(); if store.data.settings.lock { locked = true }
             @unknown default: break
@@ -54,6 +62,13 @@ struct RootView: View {
         }
         .onOpenURL(perform: open)
         .onReceive(NotificationCenter.default.publisher(for: .scanFromShortcut)) { _ in store.scan = ScanRequest(source: .camera) }
+    }
+
+    private func invited() {
+        guard let m = AppDelegate.waiting else { return }
+        AppDelegate.waiting = nil
+        store.scan = nil; store.askOpen = false
+        if home.isOn { home.problem = "Du er allerede med i en husstand. Forlat den først i Innstillinger." } else { home.invitation = m }
     }
 
     /// Filer og bilder som er delt til appen.

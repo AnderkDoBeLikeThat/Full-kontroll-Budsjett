@@ -15,15 +15,17 @@ enum Storage {
 
     /// Filen finnes, men kan ikke leses nå (telefonen er ikke låst opp ennå). Da må ingenting skrives eller ryddes.
     private(set) static var locked = false
+    /// Dataene kom fra hovedfilen. Ellers kan det mangle noe, og det må ikke se ut som om brukeren slettet det.
+    private(set) static var intact = false
 
     static func load() -> AppData? {
-        locked = false
+        locked = false; intact = false
         for url in [dataURL, backupURL] {
             guard let raw = try? Data(contentsOf: url) else {
                 if FileManager.default.fileExists(atPath: url.path) { locked = true; return nil }
                 continue
             }
-            if let d = try? JSONDecoder().decode(AppData.self, from: raw) { return d }
+            if let d = try? JSONDecoder().decode(AppData.self, from: raw) { intact = url == dataURL; return d }
             // Ta vare på en fil som ikke kan leses, i stedet for å skrive over den.
             let kept = root.appendingPathComponent("ulesbar-\(Int(Date().timeIntervalSince1970)).json")
             try? FileManager.default.copyItem(at: url, to: kept)
@@ -42,9 +44,18 @@ enum Storage {
                 try? fm.removeItem(at: backupURL)
                 try? fm.copyItem(at: dataURL, to: backupURL)
             }
-            try? raw.write(to: dataURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            do { try raw.write(to: dataURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); failed = false } catch { failed = true }
         }
         if wait { queue.sync(execute: work) } else { queue.async(execute: work) }
+    }
+
+    /// Siste lagring av dataene mislyktes. Da må ikke husstandsfilen gå foran dem.
+    private static var failed = false
+
+    /// Skriver i samme kø som dataene, altså etter dem.
+    static func write(_ raw: Data, to url: URL) {
+        guard !locked else { return }
+        queue.async { if !failed { try? raw.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
     }
 
     // MARK: Bilder

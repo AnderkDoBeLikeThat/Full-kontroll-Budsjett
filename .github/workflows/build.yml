@@ -81,7 +81,7 @@ jobs:
             bilder1) for S in start hjem kvitteringer mappe kvittering dagligvare faktura varer gruppe vare romme prosjekter prosjekt; do ta $S; done
               xcrun simctl ui "$UDID" appearance dark
               for S in hjem varer kvittering; do ta $S mork-; done;;
-            bilder2) for S in okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom; do ta $S; done
+            bilder2) for S in okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom husstand husstand-av; do ta $S; done
               xcrun simctl ui "$UDID" content_size accessibility-large
               for S in hjem varer kvittering okonomi leggtil; do ta $S stor-; done;;
           esac

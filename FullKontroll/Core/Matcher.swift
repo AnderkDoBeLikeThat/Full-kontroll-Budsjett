@@ -220,7 +220,10 @@ extension AppData {
                 return products[i].id
             }
         }
-        let p = Product(name: TextTools.pretty(name), group: group, aliases: [key], eans: ean.map { [$0] } ?? [])
+        // Samme navn gir samme ID, så to telefoner i husstanden ikke lager hver sin vare.
+        let stable = Household.stableID("vare-" + key)
+        let id = products.contains { $0.id == stable } ? UUID() : stable
+        let p = Product(id: id, name: TextTools.pretty(name), group: group, aliases: [key], eans: ean.map { [$0] } ?? [])
         products.append(p)
         return p.id
     }

@@ -7,7 +7,7 @@ enum Route: Hashable {
     case product(UUID)
     case group(String, Period?, UUID?)
     case project(UUID)
-    case economy, budget, recurring, goals, shopping, prices, settings, months
+    case economy, budget, recurring, goals, shopping, prices, settings, months, household
 }
 
 extension View {
@@ -28,6 +28,7 @@ extension View {
             case .prices: PricesView()
             case .settings: SettingsView()
             case .months: MonthsView()
+            case .household: HouseholdView()
             }
         }
     }

@@ -279,7 +279,8 @@ extension AppData {
                 let d = recurring[i].next(Fmt.calendar)
                 if d > now { break }
                 let r = recurring[i]
-                entries.append(Entry(title: r.title, amount: r.amount, isIncome: r.isIncome, categoryID: r.categoryID, date: d, recurringID: r.id))
+                let id = Household.stableID("fast-\(r.id.uuidString)-\(r.posted)")
+                if !entries.contains(where: { $0.id == id }) { entries.append(Entry(id: id, title: r.title, amount: r.amount, isIncome: r.isIncome, categoryID: r.categoryID, date: d, recurringID: r.id)) }
                 recurring[i].posted += 1
                 count += 1
             }
