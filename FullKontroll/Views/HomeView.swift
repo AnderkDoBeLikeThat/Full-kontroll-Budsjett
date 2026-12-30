@@ -39,35 +39,49 @@ struct HomeView: View {
     private func hero(_ s: MonthSummary) -> some View {
         NavigationLink(value: Route.economy) {
             VStack(alignment: .leading, spacing: 14) {
-                if let day = s.perDay, let free = s.free {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(free >= 0 ? "Trygt å bruke per dag" : "Over det du har denne måneden").font(.subheadline.weight(.medium)).opacity(0.85)
-                        Text(Fmt.kr(free >= 0 ? day : -free, exact: false)).figure(50)
-                        Text(free >= 0 ? "\(Fmt.kr(free, exact: false)) igjen, \(s.daysLeft) \(s.daysLeft == 1 ? "dag" : "dager") til \(Fmt.dayMonth(s.period.end))" : "\(s.daysLeft) \(s.daysLeft == 1 ? "dag" : "dager") igjen av måneden").font(.subheadline).opacity(0.85)
-                    }
-                    let whole = Double(max(1, s.income + s.upcomingIncome > 0 ? s.income + s.upcomingIncome : s.spent + max(0, free)))
-                    GeometryReader { g in
-                        HStack(spacing: 3) {
-                            Rectangle().fill(.white).frame(width: g.size.width * min(1, Double(s.spent) / whole))
-                            if s.upcoming > 0 { Rectangle().fill(.white.opacity(0.5)).frame(width: max(0, min(g.size.width * Double(s.upcoming) / whole, g.size.width * (1 - min(1, Double(s.spent) / whole)) - 3))) }
-                            Spacer(minLength: 0)
-                        }.background(.white.opacity(0.2)).clipShape(Capsule())
-                    }.frame(height: 10).accessibilityHidden(true)
-                    ViewThatFits(in: .horizontal) {
-                        HStack { legend(s); Spacer(minLength: 0) }
-                        VStack(alignment: .leading, spacing: 4) { legend(s) }
-                    }.font(.footnote.weight(.medium))
-                } else {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Brukt i \(Fmt.month(s.period.start))").font(.subheadline.weight(.medium)).opacity(0.85)
-                        Text(Fmt.kr(s.spent, exact: false)).figure(50)
-                        Text("Legg inn inntekt eller budsjett, så ser du hva du trygt kan bruke.").font(.subheadline).opacity(0.85).multilineTextAlignment(.leading)
-                    }
-                }
+                if let day = s.perDay, let free = s.free { heroFree(s, day: day, free: free) } else { heroSpent(s) }
             }
             .padding(20).padding(.bottom, 10).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
             .background(TornEdge().fill(Color.brandDeep)).clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
         }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Åpner økonomien")
+    }
+
+    private func heroSpent(_ s: MonthSummary) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Brukt i \(Fmt.month(s.period.start))").font(.subheadline.weight(.medium)).opacity(0.85)
+            Text(Fmt.kr(s.spent, exact: false)).figure(50)
+            Text("Legg inn inntekt eller budsjett, så ser du hva du trygt kan bruke.").font(.subheadline).opacity(0.85).multilineTextAlignment(.leading)
+        }
+    }
+
+    @ViewBuilder private func heroFree(_ s: MonthSummary, day: Ore, free: Ore) -> some View {
+        let days: String = "\(s.daysLeft) \(s.daysLeft == 1 ? "dag" : "dager")"
+        let title: String = free >= 0 ? "Trygt å bruke per dag" : "Over det du har denne måneden"
+        let detail: String = free >= 0 ? "\(Fmt.kr(free, exact: false)) igjen, \(days) til \(Fmt.dayMonth(s.period.end))" : "\(days) igjen av måneden"
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.subheadline.weight(.medium)).opacity(0.85)
+            Text(Fmt.kr(free >= 0 ? day : -free, exact: false)).figure(50)
+            Text(detail).font(.subheadline).opacity(0.85)
+        }
+        heroBar(s, free: free)
+        ViewThatFits(in: .horizontal) {
+            HStack { legend(s); Spacer(minLength: 0) }
+            VStack(alignment: .leading, spacing: 4) { legend(s) }
+        }.font(.footnote.weight(.medium))
+    }
+
+    private func heroBar(_ s: MonthSummary, free: Ore) -> some View {
+        let income: Ore = s.income + s.upcomingIncome
+        let whole: Double = Double(max(1, income > 0 ? income : s.spent + max(0, free)))
+        let used: Double = min(1, Double(s.spent) / whole)
+        let coming: Double = min(1 - used, Double(s.upcoming) / whole)
+        return GeometryReader { g in
+            HStack(spacing: 3) {
+                Rectangle().fill(Color.white).frame(width: g.size.width * used)
+                if coming > 0 { Rectangle().fill(Color.white.opacity(0.5)).frame(width: max(0, g.size.width * coming - 3)) }
+                Spacer(minLength: 0)
+            }.background(Color.white.opacity(0.2)).clipShape(Capsule())
+        }.frame(height: 10).accessibilityHidden(true)
     }
 
     @ViewBuilder private func legend(_ s: MonthSummary) -> some View {

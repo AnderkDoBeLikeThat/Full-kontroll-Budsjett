@@ -384,14 +384,17 @@ struct PricesView: View {
             }.padding(20)
         }.screen().navigationTitle("Prisene dine").navigationBarTitleDisplayMode(.large)
     }
+    private func changeRow(_ x: AppData.PriceChange) -> some View {
+        let sign: String = x.percent > 0 ? "+" : x.percent < 0 ? "−" : ""
+        let color: Color = x.percent > 0.5 ? .bad : x.percent < -0.5 ? .good : .ink
+        return ListRow(title: x.product.name, subtitle: "\(Fmt.kr(x.from)) → \(Fmt.kr(x.to))", value: sign + Fmt.number(abs(x.percent), decimals: 0) + " %",
+                       valueNote: "siden \(Fmt.dayMonth(x.since))", valueColor: color, chevron: true) { EmojiBadge(emoji: Catalog.info(x.product.group).emoji) }
+    }
     @ViewBuilder private func list(_ t: String, _ c: [AppData.PriceChange]) -> some View {
         if !c.isEmpty {
             Heading(t)
             RowCard(items: c) { x in
-                NavigationLink(value: Route.product(x.id)) {
-                    ListRow(title: x.product.name, subtitle: "\(Fmt.kr(x.from)) → \(Fmt.kr(x.to))", value: (x.percent > 0 ? "+" : x.percent < 0 ? "−" : "") + Fmt.number(abs(x.percent), decimals: 0) + " %", valueNote: "siden \(Fmt.dayMonth(x.since))",
-                            valueColor: x.percent > 0.5 ? .bad : x.percent < -0.5 ? .good : .ink, chevron: true) { EmojiBadge(emoji: Catalog.info(x.product.group).emoji) }
-                }.buttonStyle(.plain)
+                NavigationLink(value: Route.product(x.id)) { changeRow(x) }.buttonStyle(.plain)
             }
         }
     }
