@@ -19,11 +19,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        del: [test1, test2, test3, bilder1, bilder2]
+        # Fordelt på flere Mac-typer, så én lang kø hos GitHub ikke stopper alt. Alle er gratis for offentlige repoer.
+        include:
+          - { del: test1, mac: macos-26 }
+          - { del: test2, mac: macos-15 }
+          - { del: test3, mac: macos-15-intel }
+          - { del: bilder1, mac: macos-26 }
+          - { del: bilder2, mac: macos-26-intel }
     env:
       DEL: ${{ matrix.del }}
       MELDING: ${{ github.event.head_commit.message }}
-    runs-on: macos-15
+    runs-on: ${{ matrix.mac }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
