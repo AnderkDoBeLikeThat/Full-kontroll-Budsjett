@@ -438,5 +438,18 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(ReceiptParser.denoise("-10,00"), "-10,00")
         XCTAssertEqual(ReceiptParser.denoise("17:45"), "17:45")
         XCTAssertEqual(ReceiptParser.denoise("•"), "")
+        XCTAssertEqual(ReceiptParser.denoise("Kvittering 1038 12.03:2026 17:45"), "Kvittering 1038 12.03.2026 17:45")
+    }
+
+    func testMissingPriceSuggestsTheItem() {
+        let now = Fmt.calendar.date(from: DateComponents(year: 2026, month: 12, day: 30))!
+        let t = "KIWI 505 TORSHOV\nKvittering 12.03.2026 17:45\nTINE RØMME 35% 300G      28,90\nGROVBRØD      15%   4 ,\nHVITLØK      9,90\nSUM     88,70\nBankAxept     88,70"
+        let r = Consensus.combine((0..<3).map { _ in ReceiptParser.parse(text: t, now: now) }, now: now)
+        XCTAssertEqual(r.doubts.first { $0.field == .missing }?.names, ["Grovbrød"])
+    }
+
+    func testPaymentIsNeverAnItem() {
+        XCTAssertTrue(ReceiptParser.parse(text: "BankAxept     698,70\nTakk for handelen").lines.isEmpty)
+        XCTAssertEqual(ReceiptParser.denoise("Totaltnok"), "TOTALT NOK")
     }
 }

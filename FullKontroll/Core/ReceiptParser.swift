@@ -34,6 +34,8 @@ struct ParsedReceipt {
     var passes = 1
     /// Varer der raden med antall ikke lot seg lese.
     var unclear: Set<UUID> = []
+    /// Rader som ligner varer, men der prisen ikke lot seg lese.
+    var priceless: [String] = []
 
     var lineSum: Ore { lines.reduce(0) { $0 + $1.total } }
     /// Varene blir summen. Kontantbeløp kan være avrundet til hele kroner.
@@ -128,6 +130,8 @@ enum ReceiptParser {
         var t = String(s.map { "•·●▪■°˙¨\"'`“”„‘~_¤".contains($0) ? " " : $0 })
         t = Rx.replace(#"^[\s.,:;|*!-]+(?=[\p{L}])"#, in: t, with: "")
         t = Rx.replace(#"^[\s.,:;|*!]+(?=[-\d])"#, in: t, with: "")
+        // «12.03:2026», «12 03 2026»
+        t = Rx.replace(#"(?<!\d)(\d{2})[\s.,:;]{1,2}(\d{2})[\s.,:;]{1,2}(20\d{2})(?!\d)"#, in: t, with: "$1.$2.$3")
         // «592.,90», «592;90», «668:00», «431., 10»
         t = Rx.replace(#"(?<=\d)\s?(?:[.,;:]\s?){2}(?=\d{2}[\s.,:;]*$)"#, in: t, with: ",")
         t = Rx.replace(#"(?<=\d);\s?(?=\d{2}(?!\d))"#, in: t, with: ",")
@@ -147,6 +151,7 @@ enum ReceiptParser {
 
     /// «TOTALI», «SỤM» og «BankAxępt» er ord appen må kjenne igjen selv om en bokstav er feil.
     private static func fixKeyword(_ s: String) -> String {
+        let s = Rx.replace(#"^(t[o0]tal)t?\s?nok\b"#, in: s, with: "TOTALT NOK")
         guard let first = s.split(separator: " ").first.map(String.init), first.count >= 3 else { return s }
         let w = first.folding(options: .diacriticInsensitive, locale: nil).lowercased().trimmingCharacters(in: .punctuationCharacters)
         var fixed: String?
@@ -210,6 +215,7 @@ enum ReceiptParser {
             out.total = findTotal(rows, lineSum: out.lineSum, from: end)
             repair(&out)
             out.unclear = unclearQuantities(rows, lines: out.lines, end: end)
+            out.priceless = priceless(rows, lines: out.lines, end: end)
             out.date = findDate(texts, now: now)
         }
         out.vat = findVAT(texts, total: out.total)
@@ -375,7 +381,10 @@ enum ReceiptParser {
                 if !isHeader && !(Rx.test(notTotal, low) && lines.isEmpty) { end = i; break }
                 continue
             }
-            if !lines.isEmpty && Rx.test(payWords + #"[\s:.*]*(?:nok|kr)?\s*-?[\d., ]+$"#, low) { end = i; break }
+            if Rx.test(payWords + #"[\s:.*]*(?:nok|kr)?\s*-?[\d., ]+$"#, low) {
+                if lines.isEmpty { continue }   // En betaling er aldri en vare.
+                end = i; break
+            }
             if Rx.test(#"^mva\b|mva-grunnlag|mva%|herav mva"#, low) {
                 if lines.isEmpty { continue }
                 end = i; break
@@ -464,6 +473,19 @@ enum ReceiptParser {
             if let above = lines.last(where: { l in l.page == r.page && (l.box?.midY ?? 1) < b.midY }) { out.insert(above.id) }
         }
         return out
+    }
+
+    private static func priceless(_ rows: [TextRow], lines: [ReceiptLine], end: Int) -> [String] {
+        guard let first = lines.compactMap(\.box?.y).min(), let page = lines.first?.page else { return [] }
+        return rows.prefix(end).compactMap { r in
+            let b = r.box
+            guard r.page > page || b.midY > first, !lines.contains(where: { l in l.page == r.page && l.box.map { $0.y <= b.midY && $0.maxY >= b.midY } ?? false }) else { return nil }
+            let low = r.text.lowercased()
+            guard !Rx.test(ignoreWords, low), !Rx.test(priceInfo, low), !Rx.test(payWords, low), !Rx.test(discountWords, low), !Rx.test(subtotalWords, low), !Rx.test(datePattern, r.text) else { return nil }
+            // Uten resten av en uleselig pris på slutten.
+            let name = stripVAT(Rx.replace(#"\s{2,}[\d\s.,:]*$"#, in: r.text, with: "")).trimmingCharacters(in: .whitespaces)
+            return name.filter(\.isLetter).count >= 4 && !onlyAmounts(name) ? TextTools.pretty(name) : nil
+        }
     }
 
     /// Er teksten bare mengde og pris, uten varenavn? For eksempel «9 stk à».

@@ -113,6 +113,10 @@ struct ReviewView: View {
             case (.amount(let id), .amount(let v)): edit(id) { $0.total = v }
             case (.quantity(let id), .quantity(let v)): edit(id) { $0.quantity = v }
             case (.name(let id), .text(let v)): edit(id) { $0.name = v }
+            case (.missing, .text(let name)):
+                // Appen vet både navnet og hva som mangler på summen.
+                var line = ReceiptLine(raw: name, name: name, total: max(0, diff)); line.quantity = 1
+                draft.receipt.lines.append(line)
             case (.missing, .addLine): editing = ReceiptLine(raw: "", name: "", total: max(0, diff)); return
             default: break
             }
@@ -157,10 +161,10 @@ struct DoubtCard: View {
             Flow {
                 ForEach(doubt.amounts, id: \.self) { v in choice(Fmt.kr(v)) { answer(.amount(v)) } }
                 ForEach(doubt.dates, id: \.self) { v in choice(Fmt.date(v)) { answer(.date(v)) } }
-                ForEach(doubt.names, id: \.self) { v in choice(v) { answer(.text(v)) } }
+                ForEach(doubt.names, id: \.self) { v in choice(doubt.field == .missing ? "\(v), \(Fmt.kr(draft.receipt.total - draft.receipt.lineSum))" : v) { answer(.text(v)) } }
                 ForEach(doubt.quantities, id: \.self) { v in choice(Fmt.number(v)) { answer(.quantity(v)) } }
                 if doubt.field == .missing {
-                    if draft.receipt.lineSum < draft.receipt.total { choice("Legg til varen") { answer(.addLine) } }
+                    if draft.receipt.lineSum < draft.receipt.total { choice(doubt.names.isEmpty ? "Legg til varen" : "En annen vare") { answer(.addLine) } }
                     choice("Det er greit") { answer(.fine) }
                 } else if !own { choice("Noe annet") { own = true } }
             }

@@ -56,6 +56,13 @@ jobs:
           BARE=(); [ "$DEL" = test1 ] || BARE=(-only-testing:FullKontrollTests/ScanTests/testAccuracy)
           xcodebuild test-without-building ${BARE[@]+"${BARE[@]}"} -project FullKontroll.xcodeproj -scheme FullKontroll -destination "id=$UDID" \
             -derivedDataPath build 2>&1 | tee test.log | grep -E "error:|SCAN|Executed|TEST" | head -150
+      - name: Bygg utgaven for telefon
+        if: ${{ matrix.del == 'test1' }}
+        run: |
+          set -o pipefail
+          xcodebuild archive -project FullKontroll.xcodeproj -scheme FullKontroll -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath release.xcarchive CODE_SIGNING_ALLOWED=NO 2>&1 | tee release.log | grep -E "error:|ARCHIVE" | sort -u
+          plutil -p release.xcarchive/Products/Applications/FullKontroll.app/Info.plist | tee -a release.log | head -60
       - name: Skjermbilder
         if: ${{ startsWith(matrix.del, 'bilder') && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[bilder]')) }}
         run: |
@@ -81,7 +88,7 @@ jobs:
       - name: Lagre resultat i egen gren
         if: always()
         run: |
-          mkdir -p shots; cp build.log test.log shots/ 2>/dev/null || true
+          mkdir -p shots; cp build.log test.log release.log shots/ 2>/dev/null || true
           find ~/Library/Logs/DiagnosticReports -name "FullKontroll*" -exec cp {} shots/ \; 2>/dev/null || true
           git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
           git checkout --orphan utdata-$DEL; git rm -rf --cached . >/dev/null

@@ -15,7 +15,7 @@ enum ReceiptReader {
     static func read(_ images: [UIImage], findPaper: Bool, now: Date = Date(), progress: @escaping @Sendable (Int, String) -> Void = { _, _ in }) async -> Output {
         await Task.detached(priority: .userInitiated) {
             let upright = images.map { $0.limited(to: 4000) }
-            var first = pass(findPaper ? upright.map { flattenPaper($0) } : upright, now: now, progress: progress)
+            var first = pass(findPaper ? upright.map { trustedPaper($0) } : upright, now: now, progress: progress)
             // Kan hende utklippet av papiret tok bort noe. Prøv hele bildet hvis svaret er usikkert.
             if findPaper && !(first.parsed.balances && first.parsed.doubts.isEmpty) {
                 let whole = pass(upright, now: now, progress: progress)
@@ -135,6 +135,14 @@ enum ReceiptReader {
         let u = CIFilter.unsharpMask()
         u.inputImage = l.outputImage ?? src; u.radius = 2; u.intensity = 0.7
         return u.outputImage.flatMap { render($0.cropped(to: (l.outputImage ?? src).extent)) }
+    }
+
+    /// Bruker utklippet av papiret bare når det har med seg all teksten i bildet.
+    private static func trustedPaper(_ image: UIImage) -> UIImage {
+        let flat = flattenPaper(image)
+        guard flat !== image, let a = image.cgImage, let b = flat.cgImage else { return image }
+        func letters(_ i: CGImage) -> Int { recognize(i).reduce(0) { $0 + $1.text.filter { $0.isLetter || $0.isNumber }.count } }
+        return Double(letters(b)) >= Double(letters(a)) * 0.95 ? flat : image
     }
 
     /// Finner papiret i et vanlig foto og retter det opp.

@@ -65,6 +65,9 @@ enum Consensus {
         let proven = best.exact && hasPrintedTotal(best)
         if best.total == nil {
             best.doubts.append(Doubt(field: .total, question: "Jeg fant ikke summen. Hvor mye betalte du?"))
+        } else if !hasPrintedTotal(best), let t = best.total {
+            // Appen har bare lagt sammen varene. Det er ikke det samme som å ha lest summen.
+            best.doubts.append(Doubt(field: .total, question: "Jeg fant ikke summen på bildet. Hvor mye betalte du?", amounts: Array(Set(totals.prefix(3).map(\.0)).union([t])).sorted()))
         } else if !proven {
             let agree = totals.first { $0.0 == best.total }?.1 ?? 0
             if agree * 2 <= n && n > 1 || totals.count > 1 && agree < n {
@@ -113,15 +116,31 @@ enum Consensus {
             let diff = t - best.lineSum
             best.doubts.append(Doubt(field: .missing, question: diff > 0
                 ? "Varene blir \(Fmt.kr(diff)) mindre enn summen. Mangler det en vare?"
-                : "Varene blir \(Fmt.kr(-diff)) mer enn summen. Er en vare eller rabatt feil?"))
+                : "Varene blir \(Fmt.kr(-diff)) mer enn summen. Er en vare eller rabatt feil?",
+                names: diff > 0 ? forgotten(best, readings) : []))
         }
         return best
+    }
+
+    /// Varer der navnet ble lest, men ikke prisen. De er gode forslag når noe mangler.
+    private static func forgotten(_ best: ParsedReceipt, _ readings: [ParsedReceipt]) -> [String] {
+        var out: [String] = []
+        for r in [best] + readings {
+            for n in r.priceless {
+                let k = TextTools.normalize(n)
+                func same(_ x: String) -> Bool { TextTools.distance(TextTools.normalize(x), k, limit: 4) <= max(1, k.count / 4) }
+                if !best.lines.contains(where: { same($0.name) }) && !out.contains(where: same) { out.append(n) }
+            }
+        }
+        return Array(out.prefix(3))
     }
 
     /// Er summen trykt på kvitteringen, eller bare regnet ut av appen?
     private static func hasPrintedTotal(_ r: ParsedReceipt) -> Bool {
         guard let t = r.total else { return false }
         let s = Rx.all(ReceiptParser.money, in: r.text).compactMap { ReceiptParser.amount($0[1]) }
+        // «512 kr» uten øre teller også.
+        if t % 100 == 0, r.lines.count != 1, Rx.test(#"(?<![\d.,])"# + String(t / 100) + #"(?![\d.,])"#, r.text) { return true }
         return s.filter { $0 == t }.count >= (r.lines.count == 1 ? 2 : 1)
     }
 
