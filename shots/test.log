@@ -1,0 +1,251 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project FullKontroll.xcodeproj -scheme FullKontroll -destination id=8D480244-9FA9-4171-AC1D-AF5BB496C7F2 -derivedDataPath build
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:8D480244-9FA9-4171-AC1D-AF5BB496C7F2, OS:26.2, name:iPhone 16 Pro }
+{ platform:iOS Simulator, arch:x86_64, id:8D480244-9FA9-4171-AC1D-AF5BB496C7F2, OS:26.2, name:iPhone 16 Pro }
+Test Suite 'All tests' started at 2026-12-30 17:07:40.518.
+Test Suite 'FullKontrollTests.xctest' started at 2026-12-30 17:07:40.519.
+Test Suite 'CoreTests' started at 2026-12-30 17:07:40.520.
+Test Case '-[FullKontrollTests.CoreTests testAsk]' started.
+Test Case '-[FullKontrollTests.CoreTests testAsk]' passed (0.183 seconds).
+Test Case '-[FullKontrollTests.CoreTests testBackupRoundTrip]' started.
+Test Case '-[FullKontrollTests.CoreTests testBackupRoundTrip]' passed (0.121 seconds).
+Test Case '-[FullKontrollTests.CoreTests testByggmax]' started.
+Test Case '-[FullKontrollTests.CoreTests testByggmax]' passed (0.067 seconds).
+Test Case '-[FullKontrollTests.CoreTests testClassify]' started.
+Test Case '-[FullKontrollTests.CoreTests testClassify]' passed (0.040 seconds).
+Test Case '-[FullKontrollTests.CoreTests testConsensusAddsMissedLine]' started.
+Test Case '-[FullKontrollTests.CoreTests testConsensusAddsMissedLine]' passed (0.101 seconds).
+Test Case '-[FullKontrollTests.CoreTests testConsensusAsksWhenUnsure]' started.
+Test Case '-[FullKontrollTests.CoreTests testConsensusAsksWhenUnsure]' passed (0.080 seconds).
+Test Case '-[FullKontrollTests.CoreTests testConsensusRepairsMisreadAmount]' started.
+Test Case '-[FullKontrollTests.CoreTests testConsensusRepairsMisreadAmount]' passed (0.087 seconds).
+Test Case '-[FullKontrollTests.CoreTests testCoopFormats]' started.
+Test Case '-[FullKontrollTests.CoreTests testCoopFormats]' passed (0.019 seconds).
+Test Case '-[FullKontrollTests.CoreTests testDuplicatesAndExport]' started.
+Test Case '-[FullKontrollTests.CoreTests testDuplicatesAndExport]' passed (0.055 seconds).
+Test Case '-[FullKontrollTests.CoreTests testFormat]' started.
+Test Case '-[FullKontrollTests.CoreTests testFormat]' passed (0.001 seconds).
+Test Case '-[FullKontrollTests.CoreTests testInformationalDiscountIsNotSubtracted]' started.
+Test Case '-[FullKontrollTests.CoreTests testInformationalDiscountIsNotSubtracted]' passed (0.014 seconds).
+Test Case '-[FullKontrollTests.CoreTests testInvoice]' started.
+Test Case '-[FullKontrollTests.CoreTests testInvoice]' passed (0.046 seconds).
+Test Case '-[FullKontrollTests.CoreTests testLineInOtherProject]' started.
+Test Case '-[FullKontrollTests.CoreTests testLineInOtherProject]' passed (0.020 seconds).
+Test Case '-[FullKontrollTests.CoreTests testMatching]' started.
+Test Case '-[FullKontrollTests.CoreTests testMatching]' passed (0.074 seconds).
+Test Case '-[FullKontrollTests.CoreTests testOverlappingPagesAreNotCountedTwice]' started.
+Test Case '-[FullKontrollTests.CoreTests testOverlappingPagesAreNotCountedTwice]' passed (0.005 seconds).
+Test Case '-[FullKontrollTests.CoreTests testProductsMergeAcrossStores]' started.
+Test Case '-[FullKontrollTests.CoreTests testProductsMergeAcrossStores]' passed (0.020 seconds).
+Test Case '-[FullKontrollTests.CoreTests testQuickEntry]' started.
+Test Case '-[FullKontrollTests.CoreTests testQuickEntry]' passed (0.024 seconds).
+Test Case '-[FullKontrollTests.CoreTests testRecurringAndSummary]' started.
+Test Case '-[FullKontrollTests.CoreTests testRecurringAndSummary]' passed (0.001 seconds).
+Test Case '-[FullKontrollTests.CoreTests testRema]' started.
+Test Case '-[FullKontrollTests.CoreTests testRema]' passed (0.023 seconds).
+Test Case '-[FullKontrollTests.CoreTests testRestaurantAndFuel]' started.
+Test Case '-[FullKontrollTests.CoreTests testRestaurantAndFuel]' passed (0.024 seconds).
+Test Case '-[FullKontrollTests.CoreTests testRowsFromTiltedFragments]' started.
+Test Case '-[FullKontrollTests.CoreTests testRowsFromTiltedFragments]' passed (0.002 seconds).
+Test Case '-[FullKontrollTests.CoreTests testUnknownStoreIsClassifiedFromItems]' started.
+Test Case '-[FullKontrollTests.CoreTests testUnknownStoreIsClassifiedFromItems]' passed (0.038 seconds).
+Test Suite 'CoreTests' passed at 2026-12-30 17:07:41.577.
+	 Executed 22 tests, with 0 failures (0 unexpected) in 1.046 (1.057) seconds
+Test Suite 'ScanTests' started at 2026-12-30 17:07:41.577.
+Test Case '-[FullKontrollTests.ScanTests testAccuracy]' started.
+2026-12-30 17:07:41.922977+0000 FullKontroll[8937:31377] fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-30 17:07:41.923479+0000 FullKontroll[8937:31377] Errors found! Invalidating cache...
+2026-12-30 17:07:42.668529+0000 FullKontroll[8937:31377] fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-30 17:07:42.668949+0000 FullKontroll[8937:31377] Errors found! Invalidating cache...
+2026-12-30 17:08:11.407914+0000 FullKontroll[8937:32395] [Query] Error for queryMetaDataSync: 2
+2026-12-30 17:08:11.410487+0000 FullKontroll[8937:32395] [Query] Error for queryMetaDataSync: 2
+SCAN 2 slitasje 2 spør : mangler GLAVA ISOLASJON 98MM 131600; ekstra • 4.stk, à 131600
+SCANTEXT 2
+BYGGMAX ALNABRU
+Storgata 12, 0184 Oslo
+Kvittering 1002  12.03.2026 17:45
+•AVLØPSRØR 110MM 2M.  •189,00
+-
+GLAVA ISOLASJON 98MM
+• 4.STK, à: 329,00  1316,00
+TECT FUGEMASSE HVIT 310ML  159,00
+: SUM.  1664,00
+BankAxept  1664,00
+Takk for handelen
+ENDSCAN
+SCAN 4 slitasje 1 spør : sum 67070 mot 59290; mangler SMØR TINE 500G 19960; antall TINE RØMME 35% 300G: 1.0 mot 5.0; ekstra Smør tine 500 g 199;60 19960; ekstra 4. stk x 4990; ekstra 5. stk x 2790
+SCANTEXT 4
+REMA 1000 SAGENE •
+Storgata 12,. 0184 Oslo
+Kvittering 1004  • 12.03.2026 17:45
+KJØTTDEIG 14% 400G  • 59,90
+SMØR TINE 500G  199,60
+4. stk x 49,90
+NORVEGIA 1KG  139,00
+TOALETTPAPIR 8PK  54,90
+TINE RØMME 35% *300G  139,50
+5. stk x 27,90
+• SUM  592.,90
+BankAxept.  592;90
+Takk for handel'en
+ENDSCAN
+SCAN 5 slitasje 2 STILLE FEIL : mangler EGG 12STK 43110; ekstra 9 stk à 43110
+SCANTEXT 5
+KIWI 505 TORSHOV•
+Storgata 12, 0.184 Oslo
+Kvittering, 1005  12.03.2026 17:45
+PEPSI MAX 1,5Li  29,90
+KNEKKEBRØD SESAM  25,40
+BLÅBER 125G  29,90
+COCA-COLA 1,5L •  32,90
+HVITLØK
+12 STK a 9,90.  118,80
+EGG •12STK
+.9 STK à 47,90  431.,10
+TOTALT NOK  668:00
+•
+BankAxept  668,00
+Takkfor handelen
+ENDSCAN
+SCAN 7 slitasje 1 spør : sum 239490 mot 79830; antall MASKERINGSTAPE 38MM: 1.0 mot 12.0; ekstra Totali nok 79830; ekstra •BankAxept 79830
+SCANTEXT 7
+BILTEMA
+Storgata 12,: 0184 Os10'
+Kvittering 1007  12.03.2026 17:45
+•MASKERINGSTAPE 38MM  358,80
+12 stk x 29,90
+BITSSETT 32 DELER  399,60
+4 stk x 99,90
+ARBEIDSHANSKER STR* 10  39,90
+TOTALI NOK  798,30
+•BankAxept  798,30
+•Takk for handelen
+ENDSCAN
+SCAN 8 slitasje 2 spør : butikk Toalettpapir 8pk
+SCANTEXT 8
+'Storgata 12, 0184 Os10
+Kvittering 1008  12.03.2026 17:45
+TOALEȚTPAPIR 8PK• •  54,90
+•  TINE RØMME. 35% 300G.  27,90
+KJØTTDEIG 14% 400G  59,90
+SMØR .TINE 500G*•  49,90
+SUM  192,60
+BankAxept:•  192,60
+Takk for handel'en
+ENDSCAN
+2026-12-30 17:10:02.261176+0000 FullKontroll[8937:31383] [Query] Error for queryMetaDataSync: 2
+SCAN 13 slitasje 1 STILLE FEIL : antall COCA-COLA 1,5L: 1.0 mot 5.0; antall BLÅBÆR 125G: 1.0 mot 11.0
+SCANTEXT 13
+KIWI 505 TORSHOV
+staxgata 12, azes acta
+Kvittering 1013'  12.03.2026 17:45
+COCA-COLA 1,5L  164,50
+5. stk x.32,90
+PEPSI MAX 1,5L  328,90
+11 stk x 29,90
+BLÅBÆR 125G  328,90
+: 11 stk'x 29,90
+:KNEKKEBRØD SESAM  25,40
+. EGG 12STK  47,90
+•GRANDIOSA ORIGINAL  44,90
+HVITLØK  9,90
+TOTALT NOK  950,40
+BankAxept  950,40
+Takk for handelen
+ENDSCAN
+2026-12-30 17:10:35.134344+0000 FullKontroll[8937:32397] [Query] Error for queryMetaDataSync: 2
+2026-12-30 17:10:35.168240+0000 FullKontroll[8937:32397] [Default] Locale not supported: sv
+2026-12-30 17:10:49.012922+0000 FullKontroll[8937:32397] [Default] Locale not supported: nb
+SCAN 14 slitasje 2 spør : butikk SUM; dato; mangler TEC7 FUGEMASSE HVIT 310ML 79500; mangler GLAVA ISOLASJON 98MM 197400; mangler GIPSPLATE 13X1200X2400MM 11900; mangler AVLØPSRØR 110MM 2M 151200; mangler OSB-3 PLATE 12X1220X2440MM 24900; mangler TRESKRUE 4,2X55 250STK 12900; ekstra BankAxept 477800
+SCANTEXT 14
+9170
+SUM
+. BankAxept  4778,00
+Fakk fox 1
+ENDSCAN
+SCAN 17 slitasje 2 spør : butikk daxexuBa; dato; mangler EGG 12STK 4790; mangler PEPSI MAX 1,5L 20930; mangler GRANDIOSA ORIGINAL 4490; mangler COCA-COLA 1,5L 3290; mangler HVITLØK 990; ekstra BankAxept 34490
+SCANTEXT 17
+BankAxept  344,90
+Takk for handelen"
+ENDSCAN
+SCAN 25 slitasje 1 spør : sum 10770 mot 11760; mangler HVITLØK 990
+SCANTEXT 25
+KIWI 505 TORSHOV
+Storgata 12,' 0184 Oslo
+Kvittering 1025  12.03.2026 17:45•
+GRANDIOSA ORIGINAL  44,90
+•HVITLØK •  9,9,0
+PERSI MAX 1,5L  29,90
+•
+COCA-COLA 1, 5L  32,90
+•
+TOTALT NOK  11?,60..
+BankAxep't.  117,60
+Takk for handelen
+ENDSCAN
+SCAN 28 slitasje 1 STILLE FEIL : antall TOALETTPAPIR 8PK: 1.0 mot 3.0
+SCANTEXT 28
+REMA 1000 SAGENE
+Storgata 12, 0184 Oslo
+Kvittering 1028  12.03.2026 17:45
+TOALETTPAPIR 8PK  164,70
+5tk x34n90
+NORVEGIA 1KG  1390,00
+• 10 stk x 139,00
+KJØTTDEIG 14% 400G  119,80
+2 stk x 59,90
+LETTMELK 1L  21,90
+TINE RØMME 35% 300G  27,90
+KYLLINGFİLET 800G  119,90
+• SUM  1844,20
+BankAxept  1844,20
+Takk for handelen
+ENDSCAN
+SCAN 29 slitasje 2 STILLE FEIL : antall KNEKKEBRØD SESAM: 1.0 mot 3.0; mangler COCA-COLA 1,5L 16450; ekstra 5 stk .à 16450
+SCANTEXT 29
+KIWI 505. TORSHOV
+Storgata 12, 0184 Oslo:
+Kvittering 1029.  12.03.2026 17::45
+KNEKKEBRØD SESAM
+3 STK à 25,40:  •76,20
+COCA-COLA 1,5L
+5 STK .à 32,90  164,50
+• HVITLØK•
+3 STK à 9,90.  29,70.
+TOTALT NOK  270,40
+• BankAxept  270,40
+: Takk for handelen
+ENDSCAN
+SCAN 32 slitasje 2 spør : sum 478200 mot 239100; mangler KJØTTDEIG 14% 400G 71880; ekstra 12: stk à 59,90 71880; ekstra •BankAxept 239100
+SCANTEXT 32
+REMA 10.00 SAGENE
+:Storgata 12, 0184 Oșlo •
+Kvittering 1032  12.03.2026 17:45
+TINE ROMME 35%.  30UG  27,90
+GROVBRØD
+38,50
+KJØTTDEIG 14% 400G
+12: STK à 59,90.  718,80
+TOALETTPAPIR •8PK  54,90
+LETTMELK IL  21,90
+NORVEGIA 1KG
+11 STK à 139,00  1529,00
+SỤM  2391,00
+•BankAxept  2391,00
+Takk  for handelen
+ENDSCAN
+SCAN 34 slitasje 1 spør : sum 146200 mot 52700; mangler GIPSPLATE 13X1200X2400MM 11900; ekstra Sum 52700; ekstra BankAxępt 52700
+SCANTEXT 34
+BYGGMAX ALNABRU
+Storgata 12, 0184 Os10 •
+Kvittering 1034 • 12.03.2026 17:45
+TEC7. FUGEMASSE HVIȚ .310ML  • 159,00
+GIPSPLATE 13X1200X2400MM  119;00
+•
+OSB-3 PLATE 12X1220X24.40MM  249,00
+. SUM  527,00
+BankAxępt  527,00
+Takk for handelen
+ENDSCAN
