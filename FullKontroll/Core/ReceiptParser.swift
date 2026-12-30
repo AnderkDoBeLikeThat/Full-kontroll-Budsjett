@@ -56,7 +56,7 @@ enum ReceiptParser {
     /// Beløp med to desimaler, eller «99,-».
     static let money = #"(?<![\d.,])(-?\s?(?:\d{1,3}(?:[ .]\d{3})+|\d+)[,.]\s?\d{2}(?!\d)|-?\d+,-)"#
     static let units = "stk|st|kg|kilo|hg|gr|g|ltr|liter|l|lm|lpm|m2|m²|m3|m|pk|pak|pakke|rl|rull|sk|sekk|ps|pos|par|bx|boks|spn|pl|plt|sett|set|time|timer|kwh|mnd|dag|dager|an"
-    private static let times = #"(?:x|à|á|@|\*)"#
+    private static let times = #"(?:x|à|á|@|(?<=\s)\*)"#
 
     private static let subtotalWords = #"^(delsum|subtotal|sub total|mellomsum)"#
     private static let totalWords = #"^(sum|total|totalt|totalsum|totalbeløp|tot|å betale|a betale|til betaling|beløp|sluttsum|sum total|kjøp|varekjøp)\b"#
@@ -143,6 +143,7 @@ enum ReceiptParser {
         t = Rx.replace(#"^(\d{1,3})\s?(?!"# + unitWords + #"\b)\p{L}{2,3}\s+(x|à)\s+(?=\d+[,.]\d{2})"#, in: t, with: "$1 stk $2 ")
         t = Rx.replace(#"\b("# + unitWords + #") [aá] (?=\d)"#, in: t, with: "$1 à ")
         t = Rx.replace(#"(?<=\d)\s+x\s*[.,:;]+\s*(?=\d)"#, in: t, with: " x ")
+        t = Rx.replace(#"(?<=\p{L})\*+$"#, in: t, with: "")
         t = Rx.replace(#"(?<=[\d\p{L}%])[\s.,:;|!]+$"#, in: t, with: "")
         t = Rx.replace(#"\s+"#, in: t, with: " ").trimmingCharacters(in: .whitespaces)
         guard t.contains(where: { $0.isLetter || $0.isNumber || $0 == "-" }) else { return "" }
@@ -255,7 +256,9 @@ enum ReceiptParser {
         s = Rx.replace(#"^\s*(?:\d{2,3}-\d{3,4}|\d{8,14})\s+(?=\S*[a-zæøå])"#, in: s, with: "")
         s = Rx.replace(#"\s*(?:kr\.?|nok)\s*$"#, in: s, with: "")
         // «19,90-» betyr minus 19,90
-        s = Rx.replace(#"(\d+(?:[ .]\d{3})*[,.]\d{2})\s?-\s*$"#, in: s, with: "-$1")
+        // Men i «4 STK à 99,90  399,60-» er streken bare smuss.
+        let counted = Rx.test(#"(?:stk|st|pk)\s*"# + times + #"\s*\d"#, s) && !Rx.test(discountWords + "|retur", s)
+        s = Rx.replace(#"(\d+(?:[ .]\d{3})*[,.]\d{2})\s?-\s*$"#, in: s, with: counted ? "$1" : "-$1")
         s = Rx.replace(#"([,.]\d{2})\s+[a-zæøå*]\s*$"#, in: s, with: "$1")
 
         // «2 x 16,45», «0,845 kg x 24,90 kr/kg», «4 STK x 249,00  996,00»

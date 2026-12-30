@@ -57,7 +57,7 @@ jobs:
           xcodebuild test-without-building ${BARE[@]+"${BARE[@]}"} -project FullKontroll.xcodeproj -scheme FullKontroll -destination "id=$UDID" \
             -derivedDataPath build 2>&1 | tee test.log | grep -E "error:|SCAN|Executed|TEST" | head -150
       - name: Bygg utgaven for telefon
-        if: ${{ matrix.del == 'test1' }}
+        if: ${{ !cancelled() && matrix.del == 'test1' }}
         run: |
           set -o pipefail
           xcodebuild archive -project FullKontroll.xcodeproj -scheme FullKontroll -configuration Release -destination 'generic/platform=iOS' \

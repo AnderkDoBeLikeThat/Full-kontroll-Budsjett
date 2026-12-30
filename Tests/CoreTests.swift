@@ -469,4 +469,19 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(r.lines.map(\.quantity), [8, 3]); XCTAssertEqual(r.lines.first?.name, "Gipsplate 13 mm 120x240")
         XCTAssertEqual(r.lines.last?.name, "Avløpsrør 110 mm 2 m")
     }
+
+    func testSmudgesAreNotArithmetic() {
+        let now = Fmt.calendar.date(from: DateComponents(year: 2026, month: 12, day: 30))!
+        let a = ReceiptParser.parse(text: "KIWI\nSMØR .TINE 500G*      49,90\nSUM     49,90\nBankAxept   49,90", now: now)
+        XCTAssertEqual(a.lines.map(\.total), [4990])
+        let b = ReceiptParser.parse(text: "BILTEMA\nBITSSETT 32 DELER\nA STK à 99,90      399,60-\nTOTALT   399,60", now: now)
+        XCTAssertEqual(b.lines.map(\.total), [39960]); XCTAssertEqual(b.lines.first?.quantity, 4)
+    }
+
+    func testCountSeenOnceIsNotLost() {
+        let now = Fmt.calendar.date(from: DateComponents(year: 2026, month: 12, day: 30))!
+        func t(_ row: String) -> ParsedReceipt { ReceiptParser.parse(text: "BILTEMA\nKvittering 12.03.2026 17:45\nSPYLERVÆSKE 4L      449,10\n\(row)MASKERINGSTAPE      29,90\nTOTALT      479,00\nBankAxept   479,00", now: now) }
+        let r = Consensus.combine([t(""), t(""), t("  9 stk x 49,90\n"), t(""), t("")], now: now)
+        XCTAssertEqual(r.lines.first?.quantity, 9); XCTAssertFalse(r.doubts.isEmpty)
+    }
 }

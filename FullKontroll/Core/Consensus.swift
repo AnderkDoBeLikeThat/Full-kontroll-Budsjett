@@ -87,12 +87,18 @@ enum Consensus {
             let q = votes(others.map { $0?.quantity })
             if let top = q.first, q.count > 1, n > 2 {
                 let mine = q.first { $0.0 == l.quantity }?.1 ?? 0
-                if mine < top.1 {
+                // Ett stykk betyr ofte bare at raden med antall ikke ble sett. Så noen et antall til samme sum, gjelder det.
+                let seenCounts = q.filter { v in v.0 != 1 && others.contains { $0?.quantity == v.0 && $0?.total == l.total } }
+                if top.0 == 1, seenCounts.count == 1, let i = best.lines.firstIndex(where: { $0.id == l.id }), let o = others.compactMap({ $0 }).first(where: { $0.quantity == seenCounts[0].0 && $0.total == l.total }) {
+                    best.lines[i].quantity = o.quantity; best.lines[i].unit = o.unit
+                    best.unclear.remove(l.id)
+                    if seenCounts[0].1 == 1 && n > 3 { best.doubts.append(Doubt(field: .quantity(l.id), question: "Kjøpte du \(Fmt.number(o.quantity)) «\(l.name)»?", quantities: [1, o.quantity])) }
+                } else if mine < top.1 {
                     if let i = best.lines.firstIndex(where: { $0.id == l.id }), let o = others.compactMap({ $0 }).first(where: { $0.quantity == top.0 }) {
                         best.lines[i].quantity = o.quantity; best.lines[i].unit = o.unit
                     }
                 }
-                if top.1 * 2 <= n && !best.unclear.contains(l.id) {
+                if top.0 != 1 && top.1 * 2 <= n && !best.unclear.contains(l.id) {
                     best.doubts.append(Doubt(field: .quantity(l.id), question: "Hvor mange «\(l.name)» kjøpte du?", quantities: q.prefix(4).map(\.0).sorted()))
                 }
             }
