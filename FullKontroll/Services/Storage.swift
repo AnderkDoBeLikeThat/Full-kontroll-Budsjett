@@ -58,6 +58,8 @@ enum Storage {
         queue.async { if !failed { try? raw.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) } }
     }
 
+    static func remove(_ url: URL) { queue.async { try? FileManager.default.removeItem(at: url) } }
+
     // MARK: Bilder
 
     private static let cache: NSCache<NSString, UIImage> = {

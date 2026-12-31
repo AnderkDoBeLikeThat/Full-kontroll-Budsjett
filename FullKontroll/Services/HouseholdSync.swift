@@ -74,7 +74,11 @@ final class HouseholdSync: ObservableObject, CKSyncEngineDelegate {
         saved = s; role = s.role; lastSync = s.lastSync
         startEngine()
         localChanged()
-        Task { await loadShare() }
+        Task {
+            await loadShare()
+            // Ble appen avbrutt før invitasjonen var laget, lages den nå.
+            if share == nil, self.saved?.role == .owner { try? await makeShare() }
+        }
     }
 
     private func startEngine() {
@@ -298,14 +302,20 @@ final class HouseholdSync: ObservableObject, CKSyncEngineDelegate {
     }
 
     static func explain(_ e: Error) -> String {
-        guard let c = e as? CKError else { return "Noe gikk galt med iCloud. Prøv igjen." }
+        guard var c = e as? CKError else { return "Noe gikk galt med iCloud. Prøv igjen.\n\n\(e.localizedDescription)" }
+        // Feilen for hver post sier mer enn samlefeilen.
+        if c.code == .partialFailure, let inner = c.partialErrorsByItemID?.values.compactMap({ $0 as? CKError }).first(where: { $0.code != .batchRequestFailed }) { c = inner }
+        let detail = (c.userInfo["ServerErrorDescription"] as? String) ?? (c.userInfo[NSUnderlyingErrorKey] as? NSError)?.localizedDescription ?? c.localizedDescription
+        if detail.contains("production schema") { return "Delingen er ikke ferdig satt opp hos Apple ennå. Dataene dine er trygge på telefonen.\n\nTil utvikleren: \(detail)" }
         switch c.code {
         case .networkFailure, .networkUnavailable: return "Du er ikke på nett. Prøv igjen når du har dekning."
         case .notAuthenticated, .accountTemporarilyUnavailable: return "Logg inn på iCloud i Innstillinger på telefonen."
         case .quotaExceeded: return "iCloud-lagringen er full."
         case .participantMayNeedVerification: return "iCloud må bekrefte hvem du er. Åpne invitasjonen på nytt og følg stegene."
         case .unknownItem, .zoneNotFound: return "Invitasjonen gjelder ikke lenger. Be om en ny."
-        default: return "Noe gikk galt med iCloud (\(c.code.rawValue)). Prøv igjen."
+        case .serviceUnavailable, .requestRateLimited, .zoneBusy: return "iCloud er opptatt akkurat nå. Prøv igjen om litt."
+        case .managedAccountRestricted: return "Apple-kontoen på telefonen har ikke lov til å dele med iCloud."
+        default: return "Noe gikk galt med iCloud. Prøv igjen.\n\nTil utvikleren: \(c.code.rawValue), \(detail)"
         }
     }
 
@@ -424,7 +434,8 @@ final class HouseholdSync: ObservableObject, CKSyncEngineDelegate {
 
     private func reset() {
         pushTask?.cancel(); engine = nil; saved = nil; incoming = nil; role = nil; members = []; share = nil; lastSync = nil; syncing = false
-        try? FileManager.default.removeItem(at: Self.file)
+        // I samme kø som skrivingen, så en lagring som venter ikke legger filen tilbake.
+        Storage.remove(Self.file)
     }
 }
 

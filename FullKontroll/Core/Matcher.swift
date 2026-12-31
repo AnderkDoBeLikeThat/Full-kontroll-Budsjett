@@ -45,7 +45,7 @@ enum Matcher {
         "plate", "plater", "fugemasse", "tube", "patron", "stk", "pk", "pakke", "pose", "boks", "flaske", "beger", "av", "og", "i",
         "med", "til", "for", "den", "ca", "a", "ass", "assortert", "tilbud", "kampanje", "medlem", "norsk", "norske", "norge",
         "pr", "per", "kl", "1", "type", "ny", "original", "std", "standard", "bygg", "multi", "fug", "løsvekt", "vekt", "kg", "l",
-        "normal", "vanlig", "gran", "justert", "c24", "normalgips", "standardgips", "rett", "kant", "rk", "tg4", "tg2", "not", "fjær", "sidemalt"
+        "normal", "vanlig", "gran", "justert", "c24", "normalgips", "standardgips", "rett", "kant", "rk", "tg4", "tg2", "not", "fjær", "sidemalt", "storfe"
     ]
 
     private static var cache: [String: Signature] = [:]
@@ -198,7 +198,8 @@ enum Matcher {
         }
         if missingColor || missingPercent { return .maybe }
         if missingBrand && !sizeAgrees { return .maybe }
-        if rest.count > (sizeAgrees || brandAgrees ? 1 : 0) { return .maybe }
+        // Et ekstra ord betyr ofte en annen vare. Da spør appen, bortsett fra når både merke og størrelse er like.
+        if rest.count > (sizeAgrees && (brandAgrees || free) ? 1 : 0) { return .maybe }
         return .same
     }
 

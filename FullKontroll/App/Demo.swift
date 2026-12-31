@@ -5,6 +5,7 @@ import SwiftUI
 enum Demo {
     static var route: Route?
     static var question: String?
+    static var sheet: (String, Product)?
 
     static func store() -> Store {
         #if DEBUG
@@ -38,6 +39,7 @@ enum Demo {
         case "husstand-av": route = .household
         case "omrade": route = .area(.building, nil, nil)
         case "ukjente": route = .unsorted
+        case "ukjent", "finn": sheet = (screen, d.products.first { $0.name.hasPrefix(screen == "finn" ? "Selvbygg" : "Krympfiks") }!)
         case "lonn": route = .payslips
         case "lonnsslipp": s.scan = ScanRequest(source: .payslip, images: [ReceiptArt.image(DemoData.payslip, columns: 56).image])
         case "maneder": route = .months

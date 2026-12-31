@@ -273,8 +273,12 @@ struct LineList: View {
         if l.estimated == true { note.append("pris fra forrige kjøp") }
         if !l.isDeposit && l.total >= 0 { note.append(group) }
         if let o = l.projectID, let pr = store.data.project(o) { note.append(pr.name) }
+        // Er varen funnet hos butikken, vises det ekte navnet. Teksten fra kvitteringen står under.
+        let real = p?.link != nil && !l.raw.isEmpty ? p?.name : nil
+        if let real, real != l.name { note.append("«\(l.name)» på kvitteringen") }
+        let subtitle = note.joined(separator: ", ")
         return HStack(spacing: 0) {
-            ListRow(title: l.name, subtitle: note.joined(separator: ", "), value: l.hasPrice ? Fmt.kr(l.total) : "Ukjent pris", valueColor: l.hasPrice ? .ink : .soft) {
+            ListRow(title: real ?? l.name, subtitle: subtitle, value: l.hasPrice ? Fmt.kr(l.total) : "Ukjent pris", valueColor: l.hasPrice ? .ink : .soft) {
                 EmojiBadge(emoji: Catalog.info(group).emoji)
             }
             if doubtful.contains(l.id) { Image(systemName: "questionmark.circle.fill").foregroundStyle(Color.warn).padding(.leading, 8).accessibilityLabel("Usikker") }

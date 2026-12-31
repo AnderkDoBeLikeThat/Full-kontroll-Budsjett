@@ -131,8 +131,10 @@ struct ItemsList: View {
                         Text(Fmt.kr(d.sum, exact: false)).font(.subheadline).foregroundStyle(Color.soft).monospacedDigit()
                     }.padding(.top, 8)
                     RowCard(items: d.groups) { g in
-                        NavigationLink(value: Route.group(g.id, period, project)) {
-                            ListRow(title: g.group.name, subtitle: Analytics.quantityText(g.quantities) + (g.products.count > 1 ? ", \(g.products.count) ulike" : ""), value: Fmt.kr(g.total, exact: false), chevron: true) { EmojiBadge(emoji: g.group.emoji) }
+                        // Er det bare én vare i gruppen, vises varen selv.
+                        let only = g.products.count == 1 ? g.products[0] : nil
+                        NavigationLink(value: only.map { Route.product($0.id) } ?? Route.group(g.id, period, project)) {
+                            ListRow(title: only?.product.name ?? g.group.name, subtitle: only != nil ? Analytics.quantityText(g.quantities) + ", " + g.group.name.lowercased() : "\(g.products.count) ulike: " + g.products.prefix(3).map(\.product.name).joined(separator: ", "), value: Fmt.kr(g.total, exact: false), chevron: true) { EmojiBadge(emoji: g.group.emoji) }
                         }.buttonStyle(.plain)
                     }
                 }
@@ -215,7 +217,7 @@ struct UnsortedRow: View {
     var body: some View {
         let n = store.data.unsorted.count
         NavigationLink(value: Route.unsorted) {
-            ListRow(title: n == 1 ? "Hva er denne varen?" : "Hva er disse \(n) varene?", subtitle: "Velg gruppe én gang, så husker appen det", chevron: true) { Badge(symbol: "questionmark", color: .warn) }.card(12)
+            ListRow(title: n == 1 ? "Hva er denne varen?" : "Hva er disse \(n) varene?", subtitle: "Se kvitteringen og finn varen hos butikken", chevron: true) { Badge(symbol: "questionmark", color: .warn) }.card(12)
         }.buttonStyle(.plain)
     }
 }
@@ -229,14 +231,14 @@ struct UnsortedView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if list.isEmpty { Empty(symbol: "checkmark.circle.fill", title: "Alt er sortert", text: "Når appen møter en vare den ikke kjenner, spør den deg her.") } else {
-                    Text("Trykk på en vare og velg hva den er. Lignende varer sorteres samtidig.").font(.subheadline).foregroundStyle(Color.soft)
+                    Text("Trykk på en vare for å se den på kvitteringen og finne den hos butikken. Appen husker svaret.").font(.subheadline).foregroundStyle(Color.soft)
                     RowCard(items: list) { p in
                         let s = store.data.stat(for: p.id)
                         Button { editing = p } label: { ListRow(title: p.name, subtitle: s?.purchases.first?.store, value: s.map { Fmt.kr($0.total) }, chevron: true) { EmojiBadge(emoji: Catalog.info(p.group).emoji) } }.buttonStyle(.plain)
                     }
                 }
             }.padding(20)
-        }.screen().navigationTitle("Ukjente varer").navigationBarTitleDisplayMode(.large).sheet(item: $editing) { ProductEditor(product: $0).environmentObject(store) }
+        }.screen().navigationTitle("Ukjente varer").navigationBarTitleDisplayMode(.large).sheet(item: $editing) { UnknownItem(product: $0).environmentObject(store) }
     }
 }
 
@@ -301,6 +303,7 @@ struct ProductDetail: View {
     var id: UUID
     @State private var editing = false
     @State private var merging = false
+    @State private var finding = false
 
     var body: some View {
         ScrollView {
@@ -323,15 +326,19 @@ struct ProductDetail: View {
                         }.buttonStyle(.plain)
                     }
                     names(s.product)
+                    if let l = s.product.link, let u = URL(string: l) { Link(destination: u) { Label("Se varen på nettsiden", systemImage: "safari") }.buttonStyle(PrimaryButton(quiet: true)) }
+                    else { Button { finding = true } label: { Label("Finn varen hos \(s.purchases.first?.store ?? "butikken")", systemImage: "magnifyingglass") }.buttonStyle(PrimaryButton(quiet: true)) }
                 }.padding(20)
             }
         }
         .screen().navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .primaryAction) { Menu {
             Button { editing = true } label: { Label("Endre navn og gruppe", systemImage: "pencil") }
+            Button { finding = true } label: { Label("Finn varen hos butikken", systemImage: "magnifyingglass") }
             Button { merging = true } label: { Label("Slå sammen med en annen vare", systemImage: "arrow.triangle.merge") }
         } label: { Label("Mer", systemImage: "ellipsis.circle") } } }
         .sheet(isPresented: $editing) { if let p = store.data.product(id) { ProductEditor(product: p).environmentObject(store) } }
+        .sheet(isPresented: $finding) { if let p = store.data.product(id) { FindProduct(product: p).environmentObject(store) } }
         .sheet(isPresented: $merging) { if let p = store.data.product(id) { MergePicker(product: p) { dismiss() }.environmentObject(store) } }
     }
 
@@ -383,6 +390,7 @@ struct ProductEditor: View {
     var body: some View {
         NavigationStack {
             List {
+                Section { ReceiptPeek(product: product.id, height: 170).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 Section("Navn") { TextField("Navn", text: $product.name) }
                 Section("Gruppe") {
                     let own = store.data.customGroups.filter { query.isEmpty || $0.lowercased().contains(query.lowercased()) }
@@ -436,21 +444,17 @@ struct MergeView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
+            VStack(spacing: 14) {
                 if let (a, b) = store.data.mergeSuggestions(limit: 1).first {
                     Spacer(minLength: 0)
                     Text("Er dette samme vare?").font(.title2.weight(.bold))
-                    VStack(spacing: 10) { box(a); Image(systemName: "equal").font(.title3.weight(.bold)).foregroundStyle(Color.soft).accessibilityHidden(true); box(b) }.id(a.id.uuidString + b.id.uuidString)
+                    ScrollView { VStack(spacing: 10) { ReceiptPeek(product: a.id, height: 130); Image(systemName: "equal").font(.title3.weight(.bold)).foregroundStyle(Color.soft).accessibilityHidden(true); ReceiptPeek(product: b.id, height: 130) } }.id(a.id.uuidString + b.id.uuidString)
                     Spacer(minLength: 0)
                     Button("Ja, slå dem sammen") { withAnimation { store.update { $0.mergeProducts(b.id, into: a.id) } }; Haptic.success() }.buttonStyle(PrimaryButton())
                     Button("Nei, de er forskjellige") { withAnimation { store.update { $0.notSame.append(ProductPair(a.id, b.id)) } }; Haptic.tap() }.buttonStyle(PrimaryButton(quiet: true))
                 } else { Spacer(); Empty(symbol: "checkmark.circle.fill", title: "Alt er sortert", text: "Du får nye forslag når appen finner varer som ligner.", button: "Ferdig") { dismiss() }; Spacer() }
             }.padding(20).screen().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
         }
-    }
-    private func box(_ p: Product) -> some View {
-        let s = store.data.stat(for: p.id)
-        return ListRow(title: p.name, subtitle: s.map { $0.purchases.first.map { $0.store } ?? "" }, value: s.map { Fmt.kr($0.total) }, valueNote: s.map { Analytics.quantityText($0.quantities) }) { EmojiBadge(emoji: Catalog.info(p.group).emoji) }.card()
     }
 }
 

@@ -214,6 +214,51 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(d.product(c)?.group, "Kabel og ledning")
     }
 
+    // MARK: Oppslag hos butikken
+
+    func testLookupFindsRealProduct() {
+        let u = Lookup.search("Selvbygg sort", store: "Obs BYGG", type: .byggevare)!.absoluteString
+        XCTAssertTrue(u.contains("site:obsbygg.no") || u.contains("site%3Aobsbygg.no"), u); XCTAssertTrue(u.contains("Selvbygg"))
+        var p = Lookup.Page(url: "https://duckduckgo.com/?q=x")
+        p.links = [.init(text: "Isola Selvbygger takbelegg 7 meter | Obs BYGG", url: "https://www.obsbygg.no/tak/takpapp-og-shingel/2375301"),
+                   .init(text: "https://www.obsbygg.no › tak", url: "https://www.obsbygg.no/tak/takpapp-og-shingel/2375301"),
+                   .init(text: "Takfug Casco RoofSeal", url: "https://www.obsbygg.no/maling/lim/2389135"),
+                   .init(text: "Selvbygg sort hos en annen", url: "https://www.example.com/selvbygg-sort"), .init(text: "Selvbygg", url: "https://duckduckgo.com/?q=y")]
+        XCTAssertEqual(Lookup.hits(p, name: "Selvbygg sort", store: "Obs BYGG", type: .byggevare).map(\.title), ["Isola Selvbygger takbelegg 7 meter"])
+        p.links = [.init(text: "Entremøbler til inngangspartiet", url: "https://jysk.no/inngangsparti/entremobler"), .init(text: "Benk BADSTED m/oppbevaring beige stoff - JYSK", url: "https://jysk.no/a/benk-badsted-beige"),
+                   .init(text: "Benk BADSTED m/oppbevaring fløyel svart", url: "https://jysk.no/a/benk-badsted-svart"), .init(text: "Reolsystemmodul GEDSTED skap beige", url: "https://jysk.no/a/gedsted")]
+        XCTAssertEqual(Lookup.hits(p, name: "Benkbord STED med oppbevaring, beige", store: "JYSK", type: .interior).first?.title, "Benk BADSTED m/oppbevaring beige stoff")
+        XCTAssertNil(Lookup.product(Lookup.Page(url: "https://duckduckgo.com/?q=x", heading: "Søk")))
+        XCTAssertEqual(Lookup.product(Lookup.Page(url: "https://www.obsbygg.no/tak/1", name: "Isola Selvbygger takbelegg 7 meter")), "Isola Selvbygger takbelegg 7 meter")
+        for (t, v) in [("599", 59_900), ("1 299,00 kr", 129_900), ("599.90", 59_990), ("1\u{00a0}299,-", 129_900)] { XCTAssertEqual(Lookup.price(t), v, t) }
+        XCTAssertNil(Lookup.price("ukjent"))
+    }
+
+    func testIdentifiedProductIsRemembered() {
+        var d = AppData(); let p = Project(name: "Tak"); d.projects = [p]
+        func buy(_ n: String, _ store: String, _ day: Int) -> UUID {
+            var r = Receipt(projectID: p.id, store: store, storeType: .byggevare, date: now.addingTimeInterval(Double(-day) * 86400), total: 59_900)
+            r.lines = [ReceiptLine(raw: n, name: n, total: 59_900)]; d.link(&r); d.receipts.append(r); return r.lines[0].productID!
+        }
+        let a = buy("Krympfiks 20mm", "Obs BYGG", 3)
+        XCTAssertEqual(d.unsorted.map(\.id), [a]); XCTAssertEqual(d.lastPurchase(of: a)?.receipt.store, "Obs BYGG")
+        d.identify(a, name: "Isola Selvbygger takbelegg 7 meter", link: "https://x.no/1", crumbs: ["Tak", "Takpapp og shingel"])
+        XCTAssertEqual(d.product(a)?.name, "Isola Selvbygger takbelegg 7 meter"); XCTAssertEqual(d.product(a)?.group, "Takpapp og underlag"); XCTAssertTrue(d.unsorted.isEmpty)
+        XCTAssertEqual(buy("KRYMPFIKS 20MM", "Obs BYGG", 1), a)     // samme tekst neste gang
+        // En annen butikk bruker et annet navn, men brukeren finner samme vare: da blir de én.
+        let b = buy("Dings xyz", "Byggmax", 0); XCTAssertNotEqual(a, b)
+        XCTAssertEqual(d.identify(b, name: "Isola Selvbygger takbelegg 7 meter", link: nil), a)
+        XCTAssertEqual(d.stat(for: a)?.purchases.count, 3); XCTAssertNil(d.product(b))
+        // Ukjent avdeling: navnet blir riktig, og appen slutter å spørre.
+        let c = buy("Fnugg abc", "Byggmax", 0); d.identify(c, name: "Fnuggelur 3000", link: nil); XCTAssertTrue(d.unsorted.isEmpty)
+        XCTAssertEqual(Catalog.classify("Benk BADSTED m/oppbevaring beige stoff"), "Møbler")
+    }
+
+    func testDifferentProductsStayApart() {
+        func same(_ a: String, _ b: String) -> Match { Matcher.compare(Matcher.signature(a), Matcher.signature(b)) }
+        for (a, b) in [("Tine lettmelk", "Tine lettmelk kakao"), ("Isola selvbygger takpapp", "Isola selvbygger takpapp skifer"), ("Tine yoghurt jordbær", "Tine yoghurt skogsbær"), ("Grandiosa original", "Grandiosa pepperoni")] { XCTAssertNotEqual(same(a, b), .same, "\(a) / \(b)") }
+    }
+
     func testPayslip() {
         let list = "Nordlys Bygg AS\nLønnsslipp for desember 2026\nAnsatt: Kari Nordmann\nUtbetalingsdato  12.12.2026\nFastlønn        45 000,00   540 000,00\nOvertid          3 200,00\nBruttolønn      48 200,00   561 000,00\nSkattetrekk    -14 460,00   168 000,00\nNetto utbetalt  33 740,00"
         let table = "Bergen kommune\nLønnsspesifikasjon\nUtbetalt dato 12.12.2026\nBrutto          Skattetrekk       Netto utbetalt\n48 200,00       14 460,00         33 740,00"

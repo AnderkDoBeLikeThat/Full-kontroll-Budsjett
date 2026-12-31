@@ -218,6 +218,8 @@ struct Product: Codable, Identifiable, Hashable {
     var eans: [String] = []
     /// Satt når brukeren selv har endret navn eller gruppe.
     var edited = false
+    /// Varen på nettsiden til butikken.
+    var link: String? = nil
 }
 
 /// Par av varer brukeren har sagt at ikke er det samme.

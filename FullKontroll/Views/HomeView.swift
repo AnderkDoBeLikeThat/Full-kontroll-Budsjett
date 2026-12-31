@@ -5,6 +5,8 @@ struct HomeView: View {
     @EnvironmentObject var store: Store
     @State private var adding: EntryDraft?
     @State private var merging = false
+    @State private var unknown: Product?
+    @State private var finding: Product?
 
     var body: some View {
         let s = store.data.summary(now: Date())
@@ -24,7 +26,12 @@ struct HomeView: View {
             .toolbar { ToolbarItem(placement: .primaryAction) { NavigationLink(value: Route.settings) { Label("Innstillinger", systemImage: "gearshape.fill") } } }
             .sheet(item: $adding) { EntryEditor(draft: $0).environmentObject(store) }
             .sheet(isPresented: $merging) { MergeView().environmentObject(store) }
-            .onAppear { if let r = Demo.route { go(r); Demo.route = nil } }
+            .sheet(item: $unknown) { UnknownItem(product: $0).environmentObject(store) }
+            .sheet(item: $finding) { FindProduct(product: $0).environmentObject(store) }
+            .onAppear {
+                if let r = Demo.route { go(r); Demo.route = nil }
+                if let (s, p) = Demo.sheet { Demo.sheet = nil; if s == "finn" { finding = p } else { unknown = p } }
+            }
         }
     }
 

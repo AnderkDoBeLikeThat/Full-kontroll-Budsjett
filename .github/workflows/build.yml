@@ -74,7 +74,7 @@ jobs:
           ta() { # navn prefiks
             xcrun simctl terminate "$UDID" $BID 2>/dev/null || true
             xcrun simctl launch "$UDID" $BID -demo $1 >/dev/null; T=$SECONDS
-            case $1 in tvil) sleep 30;; skann|lonnsslipp) sleep 15;; hjem|start) sleep 8;; *) sleep 5;; esac
+            case $1 in tvil) sleep 30;; skann|lonnsslipp|finn) sleep 15;; hjem|start) sleep 8;; *) sleep 5;; esac
             # Bare oppstartsflaten er en liten fil. Vent da videre, og noter hvor lang tid appen brukte på å komme fram.
             for N in 1 2 3 4 5 6 7 8; do
               xcrun simctl io "$UDID" screenshot "shots/$2$1.png" >/dev/null 2>&1
@@ -86,7 +86,7 @@ jobs:
             bilder1) for S in start hjem kvitteringer mappe kvittering dagligvare faktura varer gruppe vare romme prosjekter prosjekt; do ta $S; done
               xcrun simctl ui "$UDID" appearance dark
               for S in hjem varer kvittering; do ta $S mork-; done;;
-            bilder2) for S in omrade ukjente lonn lonnsslipp okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom husstand husstand-av; do ta $S; done
+            bilder2) for S in omrade ukjente ukjent finn lonn lonnsslipp okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom husstand husstand-av; do ta $S; done
               xcrun simctl ui "$UDID" content_size accessibility-large
               for S in hjem varer kvittering okonomi leggtil; do ta $S stor-; done;;
           esac
