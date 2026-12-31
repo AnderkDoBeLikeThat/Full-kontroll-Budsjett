@@ -68,6 +68,7 @@ jobs:
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           python3 -m pip install --quiet --break-system-packages pyjwt cryptography 2>/dev/null || python3 -m pip install --quiet pyjwt cryptography
           python3 - <<'PY'
@@ -87,6 +88,25 @@ jobs:
               print("Innlogging FEILET med HTTP", e.code)
               body = e.read().decode()[:400]
               print(body)
+
+          # Loggen er offentlig: bare ja/nei og antall, aldri verdier eller navn.
+          def get(path):
+              q = urllib.request.Request("https://api.appstoreconnect.apple.com/v1/" + path, headers={"Authorization": "Bearer " + token})
+              try:
+                  with urllib.request.urlopen(q) as r:
+                      return r.status, json.load(r)
+              except urllib.error.HTTPError as e:
+                  return e.code, {}
+          code, d = get("bundleIds?filter[identifier]=com.anderkdobelikethat.fullkontroll&include=bundleIdCapabilities&limit=50")
+          ids = [b for b in d.get("data", []) if b["attributes"]["identifier"] == "com.anderkdobelikethat.fullkontroll"]
+          print("Bundle ID registrert:", len(ids) == 1, "HTTP", code)
+          if ids:
+              print("APPLE_TEAM_ID er samme team som appen:", ids[0]["attributes"].get("seedId") == os.environ["APPLE_TEAM_ID"].strip())
+              print("Slått på hos Apple:", sorted(c["attributes"]["capabilityType"] for c in d.get("included", []) if c["type"] == "bundleIdCapabilities"))
+          code, d = get("certificates?limit=200")
+          print("Nøkkelen får se sertifikater: HTTP", code)
+          code, d = get("users?limit=1")
+          print("Nøkkelen får se brukere (krever Admin): HTTP", code)
           PY
 
       - name: Arkiver (usignert)
@@ -146,13 +166,15 @@ jobs:
           }
           if eksporter 2>&1 | tee eksport.log && [ "${PIPESTATUS[0]}" = 0 ]; then echo "::notice::Lastet opp med deling i husstanden."; exit 0; fi
           # Bare manglende iCloud-oppsett hos Apple gir et nytt forsøk uten deling. Andre feil skal stoppe bygget.
-          if ! grep -qiE "icloud|aps-environment|entitlement|provisioning profile|capabilit" eksport.log; then exit 1; fi
+          if ! grep -qiE "icloud|aps-environment|entitlement|profile|capabilit" eksport.log; then exit 1; fi
+          arsak() { cat "${TMPDIR:-/tmp}"/*.xcdistributionlogs/*.log 2>/dev/null | grep -oiE "unable to authenticate|cloud signing permission error|(status( ?code)?|HTTP)[\": =]{1,4}[45][0-9]{2}|not authorized|agreement|FORBIDDEN[A-Z_.]*|NOT_AUTHORIZED|team is not|no account for team|you haven.t been given access" | sort | uniq -c | sort -rn | head -20 || true; }
+          arsak
           echo "::warning::iCloud er ikke satt opp for appen hos Apple. Laster opp uten deling i husstanden."
           APP="$RUNNER_TEMP/FullKontroll.xcarchive/Products/Applications/FullKontroll.app"
           plutil -replace HusstandKlar -bool NO "$APP/Info.plist"
           sed -i '' '/iCloudContainerEnvironment/d' "$RUNNER_TEMP/ExportOptions.plist"
           codesign --force --sign - --timestamp=none "$APP"
-          eksporter
+          eksporter || { arsak; exit 1; }
 
       - name: Rydd bort nøkkel
         if: always()
