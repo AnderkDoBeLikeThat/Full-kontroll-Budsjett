@@ -11,7 +11,7 @@ Norsk iPhone-app for privatøkonomi. Ta bilde av kvitteringen, så leser telefon
 - **Økonomi:** budsjett, faste poster, sparemål, garanti, bytterett, handleliste og egen prisvekst.
 - **Husstand:** del kvitteringer, budsjett og handleliste med dem du bor med. Alle bruker sin egen telefon, og endringer deles gjennom iCloud.
 
-Alt lagres på telefonen, og i iCloud bare hvis du starter eller blir med i en husstand. Ingen egen innlogging, reklame eller sporing. Når du selv velger «Finn varen hos butikken», åpnes et nettsøk (DuckDuckGo) med bare navnet på varen.
+Alt lagres på telefonen, og i iCloud bare hvis du starter eller blir med i en husstand. Ingen egen innlogging, reklame eller sporing. Når du selv velger «Finn varen hos butikken», åpnes et nettsøk (Google, eller DuckDuckGo hvis du velger det) med bare navnet på varen.
 
 ## Kode
 | Mappe | Innhold |

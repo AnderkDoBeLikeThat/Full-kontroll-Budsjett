@@ -15,6 +15,8 @@ struct ReceiptDetail: View {
     @State private var confirmDelete = false
     @State private var fullImage = false
     @State private var share: ShareItem?
+    @State private var reread: Receipt?
+    @State private var reading = false
 
     var body: some View {
         Group { if let r = store.data.receipts.first(where: { $0.id == id }) { content(r) } else { Color.paper } }
@@ -52,17 +54,34 @@ struct ReceiptDetail: View {
                 }
                 Menu {
                     Button { editing = true } label: { Label("Endre", systemImage: "pencil") }
+                    if !images.isEmpty { Button { read(r, images) } label: { Label("Les på nytt", systemImage: "text.viewfinder") }.disabled(reading) }
                     if let n = r.pages.indices.contains(page) ? r.pages[page] : nil { Button { share = ShareItem(url: Storage.imageURL(n)) } label: { Label("Del bildet", systemImage: "square.and.arrow.up") } }
                     Button(role: .destructive) { confirmDelete = true } label: { Label("Slett", systemImage: "trash") }
                 } label: { Label("Mer", systemImage: "ellipsis.circle") }
             }
         }
         .sheet(isPresented: $editing) { ReceiptEditor(receipt: r).environmentObject(store) }
+        .sheet(item: $reread) { ReceiptEditor(receipt: $0, title: "Se over og lagre").environmentObject(store) }
+        .overlay { if reading { VStack(spacing: 12) { ProgressView(); Text("Leser kvitteringen på nytt").font(.headline) }.padding(24).background(Color.card, in: RoundedRectangle(cornerRadius: 18)).shadow(color: .shade, radius: 12, y: 4) } }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
         .fullScreenCover(isPresented: $fullImage) { ImageViewer(images: images) }
         .confirmationDialog("Slette kvitteringen fra \(r.store)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Slett kvittering og bilde", role: .destructive) { dismiss(); store.delete(r); store.say("Kvitteringen er slettet") }
         } message: { Text("Den tas ut av alle oversikter. Dette kan ikke angres.") }
+    }
+
+    /// Leser bildet en gang til med den nyeste lesingen. Ingenting endres før brukeren lagrer.
+    private func read(_ r: Receipt, _ images: [UIImage]) {
+        reading = true
+        Task {
+            let p = await ReceiptReader.read(images, findPaper: false).parsed
+            reading = false
+            guard !p.lines.isEmpty else { store.say("Fant ingen varer på bildet"); return }
+            var n = r; n.lines = p.lines; n.text = p.text; n.total = p.total ?? r.total; n.vat = p.vat ?? r.vat; n.date = p.date ?? r.date
+            // Prosjektet du har valgt for en vare, blir med videre.
+            for i in n.lines.indices { n.lines[i].projectID = r.lines.first { $0.name == n.lines[i].name }?.projectID }
+            reread = n
+        }
     }
 
     private func picture(_ r: Receipt, _ images: [UIImage]) -> some View {
@@ -187,6 +206,7 @@ struct ReceiptEditor: View {
     @EnvironmentObject var store: Store
     @Environment(\.dismiss) private var dismiss
     @State var receipt: Receipt
+    var title = "Endre"
     @State private var editing: ReceiptLine?
     var body: some View {
         NavigationStack {
@@ -199,7 +219,7 @@ struct ReceiptEditor: View {
                     Button { editing = ReceiptLine(raw: "", name: "", total: max(0, receipt.total - receipt.lineSum)) } label: { Label("Legg til vare", systemImage: "plus") }.buttonStyle(PrimaryButton(quiet: true))
                 }.padding(20)
             }
-            .hideKeyboardOnScroll().screen().navigationTitle("Endre").navigationBarTitleDisplayMode(.inline)
+            .hideKeyboardOnScroll().screen().navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Lagre") { store.change(receipt); store.say("Endringen er lagret"); dismiss() } }

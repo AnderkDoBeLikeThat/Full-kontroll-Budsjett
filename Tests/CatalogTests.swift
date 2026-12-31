@@ -138,6 +138,91 @@ final class CatalogTests: XCTestCase {
         }
     }
 
+    /// Kvitteringen Anders sendte 31. desember: beløpene lå nærmest raden over.
+    static let shifted = "OBS BYGG LAGUNEN\nSalgskvittering 384798 08.07.2025 19:21\nRef: 2418-80-62811\nLagt på vent: 08.07.2025 19:21\n18X120 UNDERPANEL4.2  1 252.44\nAntall: 12 stk 104.37 kr/stk  1 374.00\nBORDTAKSBESLAG C-87\nAntall: 6 stk 229.00 kr/stk  236.00\nENDEBUND SORT\nAntall: 4 stk 59.00 kr/stk  199.00\nLIM 150ML PLASTMO  99.80\nRENNESKJØT SORT\nAntall: 2 stk 49.90 kr/stk  6 993.00\nSELVBYGGER SORT\nAntall: 7 stk 999.00 kr/stk\nRabatt: NOK 2 450.00 (25.9% av 9 443.00)  298.00\nTAPPESTYKKE SORT\nAntall: 2 stk 149.00 kr/stk  980.00\nTAKRENNE 3M SORT\nAntall: 4 stk 245.00 kr/stk  11 432.24\nTotalt\nBankAxept  11 432.24"
+    func testAmountsOnWrongRow() {
+        let want: [(String, Double, Ore)] = [("18x120 underpanel", 12, 125_244), ("bordtaksbeslag", 6, 137_400), ("endebund", 4, 23_600), ("lim 150", 1, 19_900), ("renneskjøt", 2, 9_980), ("selvbygger", 7, 699_300), ("tappestykke", 2, 29_800), ("takrenne", 4, 98_000)]
+        for t in [Self.shifted, Self.shifted.replacingOccurrences(of: "\nTotalt\n", with: "\nTotalt  11 432.24\n").replacingOccurrences(of: "kr/stk  11 432.24", with: "kr/stk")] {
+            let r = ReceiptParser.parse(text: t)
+            let got = r.lines.map { "\($0.name) \($0.quantity) \($0.total)" }.joined(separator: "\n")
+            XCTAssertEqual(r.lines.count, want.count, got); XCTAssertEqual(r.total, 1_143_224); XCTAssertTrue(r.exact, got)
+            for (l, w) in zip(r.lines, want) { XCTAssertTrue(l.name.lowercased().hasPrefix(w.0), "\(l.name) / \(w.0)"); XCTAssertEqual(l.quantity, w.1, l.name); XCTAssertEqual(l.total, w.2, l.name) }
+        }
+    }
+
+    /// Det som allerede lå på telefonen: linjene som het «Antall: 12 stk 104.37 kr/stk».
+    func testShiftedReceiptOnPhoneIsRepaired() {
+        var d = AppData(); d.version = 2; let p = Project(name: "Tak"); d.projects = [p]
+        var r = Receipt(projectID: p.id, store: "Obs BYGG", storeType: .byggevare, date: now, total: 1_143_224); r.pages = ["x"]; r.text = Self.shifted
+        for (n, t) in [("18x120 underpanel4.2", 125_244), ("Antall: 12 stk 104.37 kr/stk", 137_400), ("Antall: 6 stk 229.00 kr/stk", 23_600), ("Antall: 4 stk 59.00 kr/stk", 19_900), ("Lim 150 ml plastmo", 9_980), ("Antall: 2 stk 49.90 kr/stk", 699_300), ("Tappestykke sort", 98_000)] {
+            r.lines.append(ReceiptLine(raw: n, name: n, total: t, box: Box(x: 0, y: Double(t) / 1e6, w: 1, h: 0.01)))
+        }
+        d.link(&r); d.receipts = [r]; d.improve()
+        let l = d.receipts[0].lines
+        XCTAssertEqual(l.map(\.quantity), [12, 6, 4, 1, 2, 7, 2, 4]); XCTAssertEqual(l.reduce(0) { $0 + $1.total }, 1_143_224)
+        XCTAssertEqual(l[0].id, r.lines[0].id); XCTAssertEqual(l[1].box, r.lines[1].box); XCTAssertEqual(l[3].total, 19_900)
+        XCTAssertFalse(d.products.contains { $0.name.contains("Antall") }); XCTAssertEqual(d.unsorted.map(\.name), [])
+        let once = d.receipts; d.version = 2; d.improve(); XCTAssertEqual(once, d.receipts)
+    }
+
+    /// Hver dimensjon og behandling blir sin egen vare av seg selv.
+    func testTimberVariantsRegisterThemselves() {
+        var d = AppData()
+        func add(_ n: String) -> UUID { d.resolveProduct(name: n, ean: nil, store: .byggevare) }
+        let a = add("48X98 GRAN C24"), b = add("48X98 IMPREGNERT"), c = add("48X68 HVIT"), e = add("48X73 IMPR"), f = add("48x68")
+        XCTAssertEqual(Set([a, b, c, e, f]).count, 5); for i in [a, b, c, e, f] { XCTAssertEqual(d.product(i)?.group, "Konstruksjonsvirke", d.product(i)?.name ?? "") }
+        XCTAssertEqual(add("K-virke 48x98 C24"), a); XCTAssertEqual(add("Trykkimpregnert 48x98"), b); XCTAssertEqual(add("48x68 hvitmalt"), c); XCTAssertEqual(add("48 x 73 impregnert"), e)
+        XCTAssertEqual(Catalog.classify("19x120 hvit", store: .byggevare), "Kledning og panel")
+        let x = add("Dingseboms 40"), y = add("Dingseboms 60"); XCTAssertNotEqual(x, y); XCTAssertEqual(d.unsorted.count, 2)
+    }
+
+    static let more = """
+    Takstein og takplater|BORDTAKSBESLAG C-87;Kilrennebeslag sort;Fotbeslag 2m sort;Pipekrave;TAKLUKE 60X60;Bølgeplate klar
+    Takrenner og nedløp|ENDEBUND SORT;RENNESKJØT SORT;Rennegavl venstre;Løvnett 5m;Nedløpssett sort
+    Takpapp og underlag|SELVBYGGER SORT;Baros selvbygger overlag;Taktjære 5l;Isola Selvbygger takbelegg 7 meter
+    Kledning og panel|18X120 UNDERPANEL4.2;Overpanel 19x98;Tømmermannsbord 19x148;Hjørnekasse hvit
+    Lim|LIM 150ML PLASTMO;Rennelim sort;PVC-LIM 250ML
+    Konstruksjonsvirke|Forskalingsbord 23x98;Gjerdestolpe 75mm;TOPPSVILL 48X98;Limtredrager 90x315;Levegg impregnert
+    Sparkel og mørtel|Armeringsnett K131;Søylerør 200mm;ARMERINGSJERN 12MM;Finsparkel 3l
+    Membran og våtrom|Fiberduk 2x25m;PLATON 2X20M;Radonmembran
+    Bolter og plugger|KJETTING 6MM;Karabinkrok 60mm;Popnagle 4mm;Lastestropp 5m
+    Beslag|Stolpespyd 71mm;JORDSKRUE 70CM;Vinkeljern 30x30;Knaggrekke;Aluminiumsprofil 2m;Stålstender 70mm
+    Kabel og ledning|KRYMPFIKS 20MM;Kabelsko 6mm;Krympeslange sort
+    Varme og ventilasjon|Vedsekk 60l;Spirorør 125mm;Raftelufting;Takgjennomføring 110
+    Avløpsrør|Skyvemuffe 110;SANDFANGSKUM;Kumlokk
+    Bad og armatur|Speilskap 60cm;Dusjforheng hvit;Servantbenk 80
+    Håndverktøy|GARDINTRAPP 5 TRINN;Presenning 4x6m;Slegge 5kg;Avfallssekk bygg 10pk;Tømrerblyant
+    Elektroverktøy|Krysslaser grønn;Betongblander 140l;GASSBRENNER
+    Stein og grus|Trappestein grå;Elvestein 20kg
+    Dører og vinduer|LOFTSTRAPP 60X120;Myggnetting;Pakningslist dør
+    Maling|TJÆREBEIS SORT;Linolje kokt 1l;Klarlakk blank;Grunnmurmaling
+    Gulv|KUNSTGRESS 2M;Gulvolje natur
+    """
+    func testMoreBuildingNames() { let w = check(Self.more, .byggevare); XCTAssertTrue(w.isEmpty, "\n" + w.joined(separator: "\n")) }
+
+    /// Mange kvitteringer der høyre side ligger skjevt, i flere oppsett og med bøyd papir.
+    func testTiltedAndCurledReceipts() {
+        var wrong: [String] = [], silent = 0, right = 0, n = 0
+        for i in 0..<60 {
+            let s = Samples.make(i)
+            for tilt in [-0.9, -0.7, -0.5, -0.3, 0.3, 0.5, 0.7, 0.9] {
+                n += 1
+                let rows = s.text.components(separatedBy: "\n"), all = Double(rows.count + 4)
+                var f: [TextFragment] = []
+                for (y, l) in rows.enumerated() { for m in Rx.all(#"\S+(?: \S+)*"#, in: l) {
+                    let x = Double(l.distance(from: l.startIndex, to: l.range(of: m[0], options: .backwards)!.lowerBound)) / 44, w = Double(m[0].count) / 44
+                    // Litt mer skjevt nederst enn øverst, og mest helt til høyre.
+                    let c = min(1, x + w / 2), lift = tilt * c * c * (0.85 + 0.3 * Double(y) / all)
+                    f.append(TextFragment(text: m[0], box: Box(x: x, y: (Double(y) + 2 + lift) / all, w: w, h: 0.8 / all)))
+                } }
+                let r = ReceiptParser.parse(fragments: f), p = Samples.problems(r, s).list.filter { !$0.hasPrefix("dato") && !$0.hasPrefix("butikk") }
+                if p.isEmpty { right += 1 } else { if r.exact && r.unclear.isEmpty { silent += 1 }; if wrong.count < 12 { wrong.append("\(i) \(tilt): " + p.prefix(3).joined(separator: "; ")) } }
+            }
+        }
+        print("SKJEVTEST riktige \(right)/\(n), stille feil \(silent)\n" + wrong.joined(separator: "\n"))
+        XCTAssertEqual(silent, 0); XCTAssertGreaterThan(Double(right) / Double(n), 0.97)
+    }
+
     func testWholeKronerPerPiece() {
         let r = ReceiptParser.parse(text: "OBS BYGG\nTakrenne 3 meter   980,00\nAntall 4 stk 245 kr per stk\nTotalt 980,00\nBankAxept 980,00")
         XCTAssertEqual(r.lines.map(\.quantity), [4]); XCTAssertEqual(r.lines.map(\.total), [98_000])
@@ -206,11 +291,11 @@ final class CatalogTests: XCTestCase {
 
     func testAppLearnsGroups() {
         var d = AppData()
-        let a = d.resolveProduct(name: "Krympfiks 20mm", ean: nil, store: .byggevare), b = d.resolveProduct(name: "Krympfiks 40mm rød", ean: nil, store: .byggevare)
+        let a = d.resolveProduct(name: "Dingseboms 20mm", ean: nil, store: .byggevare), b = d.resolveProduct(name: "Dingseboms 40mm rød", ean: nil, store: .byggevare)
         XCTAssertEqual(d.product(a)?.group, "Andre byggevarer"); XCTAssertEqual(d.unsorted.count, 2)
         var p = d.product(a)!; p.group = "Kabel og ledning"
         XCTAssertEqual(d.teach(p), 1); XCTAssertEqual(d.product(b)?.group, "Kabel og ledning")
-        let c = d.resolveProduct(name: "KRYMPFIKS 60MM", ean: nil, store: .bil)
+        let c = d.resolveProduct(name: "DINGSEBOMS 60MM", ean: nil, store: .bil)
         XCTAssertEqual(d.product(c)?.group, "Kabel og ledning")
     }
 
@@ -232,6 +317,8 @@ final class CatalogTests: XCTestCase {
         XCTAssertEqual(Lookup.product(Lookup.Page(url: "https://www.obsbygg.no/tak/1", name: "Isola Selvbygger takbelegg 7 meter")), "Isola Selvbygger takbelegg 7 meter")
         for (t, v) in [("599", 59_900), ("1 299,00 kr", 129_900), ("599.90", 59_990), ("1\u{00a0}299,-", 129_900)] { XCTAssertEqual(Lookup.price(t), v, t) }
         XCTAssertNil(Lookup.price("ukjent"))
+        XCTAssertTrue(Lookup.isSearch("https://www.google.com/search?q=x")); XCTAssertTrue(Lookup.isSearch("https://consent.google.no/m")); XCTAssertFalse(Lookup.isSearch("https://www.obsbygg.no/google")); XCTAssertTrue(Lookup.isBlocked("https://www.google.com/sorry/index?x"))
+        XCTAssertTrue(u.hasPrefix("https://www.google.com/search")); XCTAssertTrue(Lookup.search("x", store: "JYSK", type: .interior, engine: .duck)!.absoluteString.hasPrefix("https://duckduckgo.com/"))
     }
 
     func testIdentifiedProductIsRemembered() {
@@ -240,11 +327,11 @@ final class CatalogTests: XCTestCase {
             var r = Receipt(projectID: p.id, store: store, storeType: .byggevare, date: now.addingTimeInterval(Double(-day) * 86400), total: 59_900)
             r.lines = [ReceiptLine(raw: n, name: n, total: 59_900)]; d.link(&r); d.receipts.append(r); return r.lines[0].productID!
         }
-        let a = buy("Krympfiks 20mm", "Obs BYGG", 3)
+        let a = buy("Dingseboms 20mm", "Obs BYGG", 3)
         XCTAssertEqual(d.unsorted.map(\.id), [a]); XCTAssertEqual(d.lastPurchase(of: a)?.receipt.store, "Obs BYGG")
         d.identify(a, name: "Isola Selvbygger takbelegg 7 meter", link: "https://x.no/1", crumbs: ["Tak", "Takpapp og shingel"])
         XCTAssertEqual(d.product(a)?.name, "Isola Selvbygger takbelegg 7 meter"); XCTAssertEqual(d.product(a)?.group, "Takpapp og underlag"); XCTAssertTrue(d.unsorted.isEmpty)
-        XCTAssertEqual(buy("KRYMPFIKS 20MM", "Obs BYGG", 1), a)     // samme tekst neste gang
+        XCTAssertEqual(buy("DINGSEBOMS 20MM", "Obs BYGG", 1), a)     // samme tekst neste gang
         // En annen butikk bruker et annet navn, men brukeren finner samme vare: da blir de én.
         let b = buy("Dings xyz", "Byggmax", 0); XCTAssertNotEqual(a, b)
         XCTAssertEqual(d.identify(b, name: "Isola Selvbygger takbelegg 7 meter", link: nil), a)

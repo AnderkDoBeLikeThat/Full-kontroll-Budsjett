@@ -58,13 +58,13 @@ enum ReceiptParser {
     static let units = "stk|st|kg|kilo|hg|gr|g|ltr|liter|l|lm|lpm|m2|m²|m3|m|pk|pak|pakke|rl|rull|sk|sekk|ps|pos|par|bx|boks|spn|pl|plt|sett|set|time|timer|kwh|mnd|dag|dager|an"
     private static let times = #"(?:x|à|á|@|(?<=\s)\*)"#
 
-    private static let subtotalWords = #"^(delsum|subtotal|sub total|mellomsum)"#
-    private static let totalWords = #"^(sum|total|totalt|totalsum|totalbeløp|tot|å betale|a betale|til betaling|beløp|sluttsum|sum total|kjøp|varekjøp)\b"#
-    private static let notTotal = #"(mva|rabatt|spart|sparte|bonus|avrund|ekskl|eks\.|excl|grunnlag|netto|poeng|trumf|pant|saldo)"#
-    private static let payWords = #"^(bank|bankkort|bankaxept|bank axept|kort|visa|mastercard|kontant|kontanter|vipps|betalt|betaling|apple pay|gavekort|klarna|kredittkort|debit|amex|american express)\b"#
-    private static let ignoreWords = #"(^|\s)(org\.?\s?nr|orgnr|foretaksreg|tlf|telefon|telefax|www\.|http|@|kvittering|salgskvitt|kasse|kassa|kasserer|ekspeditør|betjent|operatør|bong|butikknr|terminal|term:|ref\.?\s?nr|åpent|åpningstid|velkommen|takk for|medlemsnr|kundenr|kopi|aid:|tvr|arc|autorisa|godkjent|antall varer|faktura|adresse|veksel|tilbake|avrunding|øreavrunding|mva-|mva nr|bytterett|byttes|returrett|åpent kjøp|serienr|du har spart|du sparte|totalt spart|trumf|medlemsfordel|medlemsbonus|kjøpeutbytte|poeng|saldo)"#
-    private static let priceInfo = #"^(før|førpris|ord\.?\s?pris|ordinær|normalpris|veil|veiledende|spar|pris pr|enhetspris|jfr|sammenlign)"#
-    private static let discountWords = #"(rabatt|avslag|kampanje|medlemstilbud|tilbud|mix\s?&?\s?match|\d\s?for\s?\d|kupong|prisavslag|personalkjøp|-\s?\d{1,2}\s?%)"#
+    static let subtotalWords = #"^(delsum|subtotal|sub total|mellomsum)"#
+    static let totalWords = #"^(sum|total|totalt|totalsum|totalbeløp|tot|å betale|a betale|til betaling|beløp|sluttsum|sum total|kjøp|varekjøp)\b"#
+    static let notTotal = #"(mva|rabatt|spart|sparte|bonus|avrund|ekskl|eks\.|excl|grunnlag|netto|poeng|trumf|pant|saldo)"#
+    static let payWords = #"^(bank|bankkort|bankaxept|bank axept|kort|visa|mastercard|kontant|kontanter|vipps|betalt|betaling|apple pay|gavekort|klarna|kredittkort|debit|amex|american express)\b"#
+    static let ignoreWords = #"(^|\s)(org\.?\s?nr|orgnr|foretaksreg|tlf|telefon|telefax|www\.|http|@|kvittering|salgskvitt|kasse|kassa|kasserer|ekspeditør|betjent|operatør|bong|butikknr|terminal|term:|ref\.?\s?nr|åpent|åpningstid|velkommen|takk for|medlemsnr|kundenr|kopi|aid:|tvr|arc|autorisa|godkjent|antall varer|faktura|adresse|veksel|tilbake|avrunding|øreavrunding|mva-|mva nr|bytterett|byttes|returrett|åpent kjøp|serienr|du har spart|du sparte|totalt spart|trumf|medlemsfordel|medlemsbonus|kjøpeutbytte|poeng|saldo)"#
+    static let priceInfo = #"^(før|førpris|ord\.?\s?pris|ordinær|normalpris|veil|veiledende|spar|pris pr|enhetspris|jfr|sammenlign)"#
+    static let discountWords = #"(rabatt|avslag|kampanje|medlemstilbud|tilbud|mix\s?&?\s?match|\d\s?for\s?\d|kupong|prisavslag|personalkjøp|-\s?\d{1,2}\s?%)"#
     static let datePattern = #"(?<!\d)(\d{1,2})[./-]\s?(\d{1,2})[./-]\s?(20\d{2}|\d{2})(?!\d)"#
 
     /// Beskjeder på ordrebekreftelser og digitale kvitteringer. De er aldri en vare.
@@ -252,11 +252,16 @@ enum ReceiptParser {
         if InvoiceParser.looksLikeInvoice(out.text) {
             InvoiceParser.parse(rows: rows, into: &out, now: now)
         } else {
-            let (lines, end) = items(rows, store: out.storeType)
+            let rows = aligned(rows, store: out.storeType)
+            out.text = rows.map(\.text).joined(separator: "\n")
+            var checks: [UUID: Double] = [:], lost = 0
+            let (lines, end) = items(rows, store: out.storeType, checks: &checks, lost: &lost)
             out.lines = lines
             out.total = findTotal(rows, lineSum: out.lineSum, from: end)
             repair(&out)
             out.unclear = unclearQuantities(rows, lines: out.lines, end: end)
+            // Antall × pris blir noe annet enn beløpet, og summen beviser det heller ikke: spør.
+            if !out.exact { for l in out.lines { if let e = checks[l.id], !agrees(l, e) { out.unclear.insert(l.id) } } }
             out.priceless = priceless(rows, lines: out.lines, end: end)
             out.date = findDate(texts, now: now)
         }
@@ -399,6 +404,12 @@ enum ReceiptParser {
 
     /// Går gjennom radene ovenfra og bygger varelinjer. Returnerer også raden der varene slutter.
     static func items(_ rows: [TextRow], store: StoreType, invoice: Bool = false, start: Int = 0) -> ([ReceiptLine], Int) {
+        var checks: [UUID: Double] = [:], lost = 0
+        return items(rows, store: store, invoice: invoice, start: start, checks: &checks, lost: &lost)
+    }
+
+    /// `checks` er antall × pris for hver vare der det står. `lost` er rader med antall som ikke passet til noen vare.
+    static func items(_ rows: [TextRow], store: StoreType, invoice: Bool = false, start: Int = 0, checks: inout [UUID: Double], lost: inout Int) -> ([ReceiptLine], Int) {
         var lines: [ReceiptLine] = []
         var detailed = false
         var pending: (name: String, ean: String?, row: TextRow)?
@@ -420,6 +431,7 @@ enum ReceiptParser {
             line.box = first.map { $0.page == row.page ? $0.box.union(row.box) : row.box } ?? row.box
             line.isDeposit = Rx.test(#"^(\+?\s?pant\b|flaskepant|panteretur|pantretur|flaskeretur|retur pant)|\bpant$"#, name)
             lines.append(line)
+            if let q = it.quantity, let p = it.price { checks[line.id] = q * Double(p) }
             detailed = it.quantity != nil
             pending = nil; seen = []; loose = (nil, nil, nil)
         }
@@ -543,6 +555,7 @@ enum ReceiptParser {
                 if let q = it.quantity, let p = it.price, !detailed {
                     let sum = q * Double(p)
                     let gross = lines[last].total + lines[last].discount
+                    checks[lines[last].id] = sum
                     if near(sum, Double(gross)) || (it.total != nil && it.total == gross) {
                         lines[last].quantity = q; lines[last].unit = it.unit ?? "stk"; detailed = true
                     } else if let t = it.total, near(sum, Double(t)) || p == gross {
@@ -555,6 +568,7 @@ enum ReceiptParser {
                     } else { continue }
                     if let b = lines[last].box, lines[last].page == row.page { lines[last].box = b.union(row.box) }
                 }
+                else if let q = it.quantity, let p = it.price, detailed, !near(q * Double(p), Double(lines[last].total + lines[last].discount)) { lost += 1 }
                 if let e = it.ean, lines[last].ean == nil { lines[last].ean = e }
             }
         }

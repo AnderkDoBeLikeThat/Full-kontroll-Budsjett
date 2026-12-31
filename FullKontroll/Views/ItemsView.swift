@@ -130,13 +130,7 @@ struct ItemsList: View {
                         Text(d.name).font(.headline).accessibilityAddTraits(.isHeader); Spacer()
                         Text(Fmt.kr(d.sum, exact: false)).font(.subheadline).foregroundStyle(Color.soft).monospacedDigit()
                     }.padding(.top, 8)
-                    RowCard(items: d.groups) { g in
-                        // Er det bare én vare i gruppen, vises varen selv.
-                        let only = g.products.count == 1 ? g.products[0] : nil
-                        NavigationLink(value: only.map { Route.product($0.id) } ?? Route.group(g.id, period, project)) {
-                            ListRow(title: only?.product.name ?? g.group.name, subtitle: only != nil ? Analytics.quantityText(g.quantities) + ", " + g.group.name.lowercased() : "\(g.products.count) ulike: " + g.products.prefix(3).map(\.product.name).joined(separator: ", "), value: Fmt.kr(g.total, exact: false), chevron: true) { EmojiBadge(emoji: g.group.emoji) }
-                        }.buttonStyle(.plain)
-                    }
+                    ForEach(d.groups) { g in GroupCard(g: g, period: period, project: project) }
                 }
             }
         }
@@ -187,6 +181,41 @@ struct ItemsList: View {
     }
 }
 
+/// Varene i en gruppe, hver for seg: 48x98, 48x98 impregnert og 48x68 hvit er tre ulike varer.
+struct GroupCard: View {
+    var g: GroupStat
+    var period: Period?
+    var project: UUID?
+    private let limit = 5
+    var body: some View {
+        // Varer appen ikke kjenner, står med sitt eget navn. Gruppen sier ingenting om dem.
+        let loose = Catalog.looseGroups.contains(g.group.name)
+        VStack(spacing: 0) {
+            if g.products.count > 1 && !loose {
+                NavigationLink(value: Route.group(g.id, period, project)) {
+                    HStack(spacing: 8) {
+                        Text(g.group.emoji).accessibilityHidden(true)
+                        Text(g.group.name).font(.subheadline.weight(.semibold)); Spacer(minLength: 8)
+                        Text(Fmt.kr(g.total, exact: false)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.soft.opacity(0.7)).accessibilityHidden(true)
+                    }.foregroundStyle(Color.brand).frame(minHeight: 42).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                Divider().overlay(Color.line)
+            }
+            ForEach(g.products.prefix(loose ? 50 : limit)) { p in
+                NavigationLink(value: Route.product(p.id)) {
+                    ListRow(title: p.product.name, subtitle: Analytics.quantityText(p.quantities) + (g.products.count == 1 && !loose ? ", " + g.group.name.lowercased() : p.stores > 1 ? " fra \(p.stores) butikker" : ""), value: Fmt.kr(p.total, exact: false), chevron: true) { EmojiBadge(emoji: g.group.emoji) }
+                }.buttonStyle(.plain).padding(.vertical, 8)
+                if p.id != g.products.prefix(loose ? 50 : limit).last?.id { Divider().overlay(Color.line).padding(.leading, 52) }
+            }
+            if !loose && g.products.count > limit {
+                Divider().overlay(Color.line)
+                NavigationLink(value: Route.group(g.id, period, project)) { Text("Se alle \(g.products.count)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+            }
+        }.padding(.horizontal, 14).padding(.vertical, 4).surface()
+    }
+}
+
 /// Alt i én stor mappe, for eksempel Byggevarehandel.
 struct AreaDetail: View {
     @EnvironmentObject var store: Store
@@ -217,7 +246,7 @@ struct UnsortedRow: View {
     var body: some View {
         let n = store.data.unsorted.count
         NavigationLink(value: Route.unsorted) {
-            ListRow(title: n == 1 ? "Hva er denne varen?" : "Hva er disse \(n) varene?", subtitle: "Se kvitteringen og finn varen hos butikken", chevron: true) { Badge(symbol: "questionmark", color: .warn) }.card(12)
+            ListRow(title: n == 1 ? "1 ny vare" : "\(n) nye varer", subtitle: "Registrert automatisk. Finn dem hos butikken hvis du vil.", chevron: true) { Badge(symbol: "questionmark", color: .warn) }.card(12)
         }.buttonStyle(.plain)
     }
 }
@@ -231,14 +260,14 @@ struct UnsortedView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 if list.isEmpty { Empty(symbol: "checkmark.circle.fill", title: "Alt er sortert", text: "Når appen møter en vare den ikke kjenner, spør den deg her.") } else {
-                    Text("Trykk på en vare for å se den på kvitteringen og finne den hos butikken. Appen husker svaret.").font(.subheadline).foregroundStyle(Color.soft)
+                    Text("Disse er registrert med navnet fra kvitteringen. Trykk på en for å se den på kvitteringen og finne den hos butikken. Appen husker svaret.").font(.subheadline).foregroundStyle(Color.soft)
                     RowCard(items: list) { p in
                         let s = store.data.stat(for: p.id)
                         Button { editing = p } label: { ListRow(title: p.name, subtitle: s?.purchases.first?.store, value: s.map { Fmt.kr($0.total) }, chevron: true) { EmojiBadge(emoji: Catalog.info(p.group).emoji) } }.buttonStyle(.plain)
                     }
                 }
             }.padding(20)
-        }.screen().navigationTitle("Ukjente varer").navigationBarTitleDisplayMode(.large).sheet(item: $editing) { UnknownItem(product: $0).environmentObject(store) }
+        }.screen().navigationTitle("Nye varer").navigationBarTitleDisplayMode(.large).sheet(item: $editing) { UnknownItem(product: $0).environmentObject(store) }
     }
 }
 

@@ -70,6 +70,8 @@ struct FindProduct: View {
     @StateObject private var web = ShopWeb()
     @State private var text = ""
     @State private var wide = false
+    @AppStorage("søkemotor") private var engine: Lookup.Engine = .google
+    @State private var blocked = false
     @FocusState private var typing: Bool
 
     private var bought: (receipt: Receipt, line: ReceiptLine)? { store.data.lastPurchase(of: product.id) }
@@ -88,6 +90,9 @@ struct FindProduct: View {
                         Image(systemName: "magnifyingglass").foregroundStyle(Color.soft).accessibilityHidden(true)
                         TextField("Søk etter varen", text: $text).focused($typing).submitLabel(.search).onSubmit(go).autocorrectionDisabled()
                         if web.loading { ProgressView() }
+                        Menu {
+                            Picker("Søk med", selection: $engine) { ForEach(Lookup.Engine.allCases) { Text($0.rawValue).tag($0) } }
+                        } label: { Text(used.rawValue).font(.footnote.weight(.semibold)).frame(minHeight: 40) }.accessibilityLabel("Søk med \(used.rawValue)")
                     }.padding(.horizontal, 12).frame(minHeight: 44).background(Color.raised, in: RoundedRectangle(cornerRadius: 12))
                 }.padding(.horizontal, 14).padding(.vertical, 10)
                 Divider().overlay(Color.line)
@@ -107,7 +112,10 @@ struct FindProduct: View {
         .interactiveDismissDisabled()
         .onAppear { if text.isEmpty { text = query; go() } }
         .onDisappear { web.stop() }
+        .onChange(of: engine) { blocked = false; go() }
+        .onChange(of: web.page.url) { _, u in if Lookup.isBlocked(u), !blocked { blocked = true; go() } }
     }
+    private var used: Lookup.Engine { blocked ? .duck : engine }
 
     /// Navnet, med varegruppen når den hjelper.
     private var query: String {
@@ -139,7 +147,7 @@ struct FindProduct: View {
                     }
                 }
                 HStack {
-                    Text("Bare navnet på varen sendes til søket.").font(.footnote).foregroundStyle(Color.soft)
+                    Text("Bare navnet på varen sendes til \(used.rawValue).").font(.footnote).foregroundStyle(Color.soft)
                     Spacer(minLength: 8)
                     if !Lookup.domains(shop, type: type).isEmpty { Button(wide ? "Bare \(shop)" : "Søk i alle butikker") { wide.toggle(); go() }.font(.footnote.weight(.semibold)).frame(minHeight: 36) }
                 }
@@ -147,7 +155,7 @@ struct FindProduct: View {
         }
     }
 
-    private func go() { typing = false; web.open(Lookup.search(text, store: wide ? "" : shop, type: type, wide: wide)) }
+    private func go() { typing = false; web.open(Lookup.search(text, store: wide ? "" : shop, type: type, wide: wide, engine: used)) }
     private func choose(_ name: String) {
         let link = web.page.url.hasPrefix("https://") ? web.page.url : nil, crumbs = web.page.crumbs
         store.update { $0.identify(product.id, name: name, link: link, crumbs: crumbs) }
@@ -230,9 +238,9 @@ final class ShopWeb: NSObject, ObservableObject, WKNavigationDelegate, WKUIDeleg
       o.crumbs = o.crumbs.slice(0, 10);
       var a = document.links;
       for (var i = 0; i < a.length && o.links.length < 150; i++) {
-        var t = (a[i].innerText || '').trim(), u = a[i].href;
+        var h3 = a[i].querySelector('h3'), t = ((h3 || a[i]).innerText || '').trim(), u = a[i].href;
         if (t.length < 5 || t.length > 200 || !/^http/.test(u)) continue;
-        var m = u.match(/[?&]uddg=([^&]+)/); if (m) { try { u = decodeURIComponent(m[1]); } catch (e) {} }
+        var m = /google\.|duckduckgo/.test(a[i].hostname) && u.match(/[?&](?:uddg|url|q)=(http[^&]+)/); if (m) { try { u = decodeURIComponent(m[1]); } catch (e) {} }
         o.links.push({ text: t.slice(0, 160), url: u });
       }
       return JSON.stringify(o);

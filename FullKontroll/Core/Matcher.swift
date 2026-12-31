@@ -39,7 +39,7 @@ enum Matcher {
         "lett", "light", "zero", "max", "økologisk", "laktosefri", "glutenfri", "sukkerfri", "usukret", "våtrom", "brann",
         "akryl", "silikon", "sanitær", "impregnert", "ute", "inne", "bad", "mini", "xl", "ekstra", "grov", "fin", "medium",
         "sterk", "mild", "salt", "usaltet", "røkt", "skummet", "hel", "rustfri", "galvanisert", "koffeinfri", "varm", "robust",
-        "vegansk", "varmebehandlet", "rask", "gulv", "tak", "vegg", "kryddet", "naturell"
+        "royal", "grunnet", "beiset", "malt", "ubehandlet", "vegansk", "varmebehandlet", "rask", "gulv", "tak", "vegg", "kryddet", "naturell"
     ]
     private static let generic: Set<String> = [
         "plate", "plater", "fugemasse", "tube", "patron", "stk", "pk", "pakke", "pose", "boks", "flaske", "beger", "av", "og", "i",
@@ -78,6 +78,8 @@ enum Matcher {
         t = Rx.replace(#"\b(gulvspon|spon)(plater?|platen)\b"#, in: t, with: "$1 ")
         t = Rx.replace(#"\bfirst price\b"#, in: t, with: "firstprice")
         t = Rx.replace(#"\bcoca cola\b"#, in: t, with: "coca")
+        t = Rx.replace(#"\b(hvit|svart|sort|grå|brun|rød)(?:malt|lakkert|beiset|grunnet)\b"#, in: t, with: "$1")
+        t = Rx.replace(#"\b(?:trykk|cu\s?-?\s?|royal)impregnert\b"#, in: t) { $0[0].hasPrefix("royal") ? "royal" : "impregnert" }
         t = Rx.replace(#"\bsort\b"#, in: t, with: "svart")
         t = Rx.replace(#"(\d)\s*x\s*(?=\d)"#, in: t, with: "$1x")
         // Mål: 12x1220x2440 mm
@@ -144,6 +146,9 @@ enum Matcher {
     private static let plates: Set<String> = ["Gipsplater", "OSB-plater", "Sponplater"]
     private static let anyBrand: Set<String> = plates.union(["Konstruksjonsvirke", "Isolasjon", "Kryssfiner"])
 
+    /// Trelast: hver dimensjon og behandling er sin egen vare. «48x68 hvit» er ikke «48x68».
+    private static let timber: Set<String> = ["Konstruksjonsvirke", "Kledning og panel", "Terrassebord", "Lister og foringer"]
+
     static func compare(_ a: Signature, _ b: Signature) -> Match {
         if a.key == b.key { return .same }
         if let x = a.group, let y = b.group, x != y { return .different }
@@ -152,6 +157,7 @@ enum Matcher {
         // Motstrid i noe som skiller varer
         if !a.percent.isEmpty, !b.percent.isEmpty, a.percent != b.percent { return .different }
         if !a.colors.isEmpty, !b.colors.isEmpty, a.colors.isDisjoint(with: b.colors) { return .different }
+        if let g = a.group, timber.contains(g), a.colors.isEmpty != b.colors.isEmpty { return .different }
         let free = a.group.map { anyBrand.contains($0) } ?? false
         if !free, !a.brands.isEmpty, !b.brands.isEmpty, a.brands.isDisjoint(with: b.brands) { return .different }
         if a.variants != b.variants { return .different }

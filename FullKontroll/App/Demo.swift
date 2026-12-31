@@ -39,7 +39,7 @@ enum Demo {
         case "husstand-av": route = .household
         case "omrade": route = .area(.building, nil, nil)
         case "ukjente": route = .unsorted
-        case "ukjent", "finn": sheet = (screen, d.products.first { $0.name.hasPrefix(screen == "finn" ? "Selvbygg" : "Krympfiks") }!)
+        case "ukjent", "finn": sheet = (screen, d.products.first { $0.name.hasPrefix(screen == "finn" ? "Selvbygg" : "Universalsett") }!)
         case "lonn": route = .payslips
         case "lonnsslipp": s.scan = ScanRequest(source: .payslip, images: [ReceiptArt.image(DemoData.payslip, columns: 56).image])
         case "maneder": route = .months
@@ -174,7 +174,7 @@ enum DemoData {
         func pad(_ a: String, _ b: String) -> String { a + String(repeating: " ", count: max(2, 40 - a.count - b.count)) + b }
 
         add(shop("BYGGMAX ALNABRU", [("OSB-3 PLATE 12X1220X2440MM", 8, 249), ("TEC7 FUGEMASSE HVIT 310ML", 4, 159), ("GIPSPLATE 13X1200X2400MM", 14, 119), ("GIPSSKRUER 1000STK", 2, 149)]), cellar, 96)
-        add(shop("OBS BYGG HAUGENSTUA", [("Osb plate 12 mm 1220x2440", 4, 269), ("Tec 7 hvit 310 ml", 6, 179), ("Silikon transparent 300ml", 2, 79), ("Glava isolasjon 98mm", 5, 329), ("Selvbygg sort", 2, 599), ("Tappestykke sort", 2, 149), ("Krympfiks 20mm", 1, 59)]), cellar, 61)
+        add(shop("OBS BYGG HAUGENSTUA", [("Osb plate 12 mm 1220x2440", 4, 269), ("Tec 7 hvit 310 ml", 6, 179), ("Silikon transparent 300ml", 2, 79), ("Glava isolasjon 98mm", 5, 329), ("Selvbygg sort", 2, 599), ("Tappestykke sort", 2, 149), ("Universalsett 20mm", 1, 59), ("48x98 impregnert", 6, 129), ("48x98 gran c24", 10, 89), ("48x68 hvit", 4, 99)]), cellar, 61)
         add(shop("BILTEMA", [("Avløpsrør 110 mm 2 m", 2, 189), ("Avløpsbend 110 mm 45", 3, 49.9), ("Arbeidshansker str 10", 2, 39.9), ("Maskeringstape 38mm", 3, 29.9)]), cellar, 40)
         add(shop("MAXBO SKØYEN", [("LADY PURE COLOR 2,7L HVIT", 2, 799), ("MALERRULL 25CM", 1, 129), ("SPARKELMASSE 5L", 1, 249), ("TEC7 SVART 310ML", 1, 189)]), bed, 12)
         add(shop("CLAS OHLSON", [("LED-PÆRE E27 3PK", 2, 99.9), ("Skjøteledning 3m", 1, 149)]), bed, 9)

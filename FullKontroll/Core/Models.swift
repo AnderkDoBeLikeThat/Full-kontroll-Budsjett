@@ -332,7 +332,7 @@ struct AppSettings: Codable, Hashable {
 ///
 /// Nye felt i modellene må være valgfrie (`?`), ellers kan ikke eldre datafiler leses.
 struct AppData: Codable {
-    var version = 2
+    var version = 3
     var projects: [Project] = []
     var receipts: [Receipt] = []
     var products: [Product] = []

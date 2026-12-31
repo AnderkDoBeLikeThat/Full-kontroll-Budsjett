@@ -43,16 +43,20 @@ enum Lookup {
         TextTools.clean(Rx.replace(#"[^\p{L}\p{N}%/.,+\- ]"#, in: name, with: " "))
     }
 
-    static func search(_ text: String, store: String, type: StoreType, wide: Bool = false) -> URL? {
+    enum Engine: String, CaseIterable, Identifiable { case google = "Google", duck = "DuckDuckGo"; var id: String { rawValue } }
+
+    static func search(_ text: String, store: String, type: StoreType, wide: Bool = false, engine: Engine = .google) -> URL? {
         let d = domains(store, type: type)
         var q = words(text)
         if !wide, !d.isEmpty { q = d.map { "site:" + $0 }.joined(separator: " OR ") + " " + q } else if !store.isEmpty { q += " " + store }
-        var c = URLComponents(string: "https://duckduckgo.com/")!
-        c.queryItems = [URLQueryItem(name: "q", value: q), URLQueryItem(name: "kl", value: "no-no")]
+        var c = URLComponents(string: engine == .google ? "https://www.google.com/search" : "https://duckduckgo.com/")!
+        c.queryItems = [URLQueryItem(name: "q", value: q)] + (engine == .google ? [URLQueryItem(name: "hl", value: "no"), URLQueryItem(name: "gl", value: "no")] : [URLQueryItem(name: "kl", value: "no-no")])
         return c.url
     }
 
-    static func isSearch(_ url: String) -> Bool { host(url).hasSuffix("duckduckgo.com") }
+    static func isSearch(_ url: String) -> Bool { let h = host(url); return h.hasSuffix("duckduckgo.com") || Rx.test(#"(^|\.)google\.[a-z.]{2,6}$"#, h) }
+    /// Google ber noen ganger om bevis på at du ikke er en robot. Da brukes den andre søkemotoren.
+    static func isBlocked(_ url: String) -> Bool { isSearch(url) && url.contains("/sorry/") }
     static func host(_ url: String) -> String { (URL(string: url)?.host ?? "").lowercased() }
 
     /// Tar bort navnet på butikken og reklame bak varenavnet.

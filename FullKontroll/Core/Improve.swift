@@ -64,8 +64,45 @@ extension AppData {
 
     /// Retter det eldre utgaver leste eller sorterte feil. Rører aldri noe brukeren selv har endret, og aldri summer.
     mutating func improve() {
-        guard version < 2 else { return }
-        version = 2
+        if version < 2 { improveNames() }
+        guard version < 3 else { return }
+        version = 3
+        // Beløp som havnet på feil vare, og flere kjente varer.
+        for i in receipts.indices where receipts[i].kind == .receipt && !receipts[i].text.isEmpty { var r = receipts[i]; if Self.rebuild(&r) { link(&r); receipts[i] = r } }
+        var types: [UUID: StoreType] = [:]
+        for r in receipts { for l in r.lines { if let p = l.productID, types[p] == nil { types[p] = r.storeType } } }
+        for i in products.indices where !products[i].edited {
+            if let g = Catalog.classify(products[i].name, store: types[products[i].id]) ?? learnedGroup(products[i].name) { products[i].group = g }
+        }
+        mergeEqual()
+        removeUnusedProducts()
+    }
+
+    /// Bygger varelisten på nytt fra teksten når beløpene sto på feil vare. Bare når den nye listen blir summen på øret.
+    static func rebuild(_ r: inout Receipt) -> Bool {
+        guard !r.lines.isEmpty else { return false }
+        let p = ReceiptParser.parse(text: r.text, now: r.created.addingTimeInterval(86400 * 400))
+        guard p.exact, p.total == r.total, !p.lines.contains(where: { ReceiptParser.isCount($0.name) }) else { return false }
+        func same(_ a: String, _ b: String) -> Bool { TextTools.distance(TextTools.normalize(a), TextTools.normalize(b), limit: 6) <= max(1, a.count / 5) }
+        let names = r.lines.filter { !ReceiptParser.isCount($0.name) }
+        let shifted = names.contains { o in p.lines.contains { same($0.name, o.name) } && !p.lines.contains { same($0.name, o.name) && ($0.total == o.total || $0.total + $0.discount == o.total) } }
+        guard names.count < r.lines.count || shifted else { return false }
+        // Har brukeren gitt en vare et annet navn, røres ikke kvitteringen.
+        guard names.allSatisfy({ o in p.lines.contains { same($0.name, o.name) } }) else { return false }
+        var left = r.lines
+        r.lines = p.lines.map { n in
+            var l = n; l.box = left.first { $0.total == n.total }?.box; l.page = left.first { $0.total == n.total }?.page ?? 0
+            if let k = left.firstIndex(where: { same($0.name, n.name) }) {
+                l.id = left[k].id; l.name = left[k].name; l.productID = left[k].productID; l.projectID = left[k].projectID; l.ean = l.ean ?? left[k].ean
+                if l.box == nil { l.box = left[k].box; l.page = left[k].page }
+                left[k].name = ""
+            }
+            return l
+        }
+        return true
+    }
+
+    private mutating func improveNames() {
         for i in products.indices { if let n = Catalog.renamed[products[i].group] { products[i].group = n } }
 
         for i in receipts.indices {
