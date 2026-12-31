@@ -74,8 +74,11 @@ enum ReceiptArt {
             let ink = UIColor(white: wear > 1 ? 0.38 : wear > 0 ? 0.24 : 0.12, alpha: 1)
             for (i, l) in lines.enumerated() {
                 let y = 70 + CGFloat(i) * step
+                var from = l.startIndex
                 for m in Rx.all(#"\S+(?: \S+)*"#, in: l) {
-                    let at = l.range(of: m[0]).map { l.distance(from: l.startIndex, to: $0.lowerBound) } ?? 0
+                    let found = l.range(of: m[0], range: from..<l.endIndex)
+                    let at = found.map { l.distance(from: l.startIndex, to: $0.lowerBound) } ?? 0
+                    from = found?.upperBound ?? from
                     let x = 45 + CGFloat(at) * cw, tw = CGFloat(m[0].count) * cw
                     (m[0] as NSString).draw(at: CGPoint(x: x, y: y), withAttributes: [.font: i == 0 ? UIFont(name: "Menlo-Bold", size: size) ?? font : font, .foregroundColor: ink])
                     frags.append(TextFragment(text: m[0], box: Box(x: x / w, y: y / h, w: tw / w, h: size * 1.15 / h)))

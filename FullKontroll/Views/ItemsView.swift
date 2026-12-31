@@ -155,10 +155,12 @@ struct ItemsList: View {
                                 Text(a.groups.prefix(3).map(\.group.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.soft).lineLimit(1)
                             }
                             Spacer(minLength: 6)
-                            Text(Fmt.kr(a.sum, exact: false)).font(.body.weight(.bold)).monospacedDigit().layoutPriority(1)
                             Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.soft.opacity(0.7)).accessibilityHidden(true)
                         }
-                        Meter(value: Double(a.sum) / Double(max(1, total)), color: .tint(a.area.color), height: 6)
+                        HStack(spacing: 14) {
+                            Text(Fmt.kr(a.sum, exact: false)).font(.title3.weight(.bold)).monospacedDigit().fixedSize()
+                            Meter(value: Double(a.sum) / Double(max(1, total)), color: .tint(a.area.color), height: 7)
+                        }
                     }.card().accessibilityElement(children: .combine)
                 }.buttonStyle(.plain)
             }
