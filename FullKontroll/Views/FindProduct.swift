@@ -147,7 +147,7 @@ struct FindProduct: View {
         }
     }
 
-    private func go() { typing = false; web.open(Lookup.search(text, store: shop, type: type, wide: wide)) }
+    private func go() { typing = false; web.open(Lookup.search(text, store: wide ? "" : shop, type: type, wide: wide)) }
     private func choose(_ name: String) {
         let link = web.page.url.hasPrefix("https://") ? web.page.url : nil, crumbs = web.page.crumbs
         store.update { $0.identify(product.id, name: name, link: link, crumbs: crumbs) }
