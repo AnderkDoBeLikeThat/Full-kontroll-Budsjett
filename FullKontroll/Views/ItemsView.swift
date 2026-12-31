@@ -16,6 +16,11 @@ enum RangePreset: String, CaseIterable, Identifiable {
         case .custom: return .days(from, to)
         }
     }
+    static func matching(_ period: Period?) -> (preset: RangePreset, from: Date, to: Date) {
+        let now = Date()
+        let p: RangePreset = period == nil ? .all : allCases.first { $0 != .custom && $0 != .all && $0.period(now, now) == period } ?? .custom
+        return (p, period?.start ?? Fmt.calendar.date(byAdding: .month, value: -1, to: now)!, period?.lastDay ?? now)
+    }
 }
 
 struct RangePicker: View {
@@ -49,14 +54,15 @@ struct ItemsView: View {
     @State private var merging = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: store.path(.items)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.data.products.isEmpty {
                         Empty(symbol: "chart.bar.fill", title: "Varene dine havner her", text: "Når du legger inn kvitteringer, samles like varer med mengde og sum, uansett butikk.", button: "Legg til kvittering") { store.scan = ScanRequest() }
                     } else {
                         RangePicker(preset: $preset, from: $from, to: $to)
-                        ItemsList(period: preset.period(from, to), project: project, query: query, header: true)
+                        if query.isEmpty, !store.data.unsorted.isEmpty { UnsortedRow() }
+                        ItemsList(period: preset.period(from, to), project: project, query: query, header: true, folders: true)
                         links
                     }
                 }.padding(20)
@@ -84,7 +90,7 @@ struct ItemsView: View {
             NavigationLink(value: Route.prices) { ListRow(title: "Prisene dine", subtitle: "Hva har blitt dyrere, og hvor er det billigst?", chevron: true) { Badge(symbol: "chart.line.uptrend.xyaxis", color: .tint(2)) } }.padding(.vertical, 8)
             Divider().overlay(Color.line).padding(.leading, 52)
             NavigationLink(value: Route.shopping) { ListRow(title: "Handleliste", subtitle: "Med pris og billigste butikk", chevron: true) { Badge(symbol: "checklist", color: .tint(0)) } }.padding(.vertical, 8)
-        }.buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 4).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).padding(.top, 6)
+        }.buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 4).surface().padding(.top, 6)
     }
 }
 
@@ -95,9 +101,12 @@ struct ItemsList: View {
     var project: UUID?
     var query = ""
     var header = false
+    /// Vis de store mappene først, for eksempel «Byggevarehandel».
+    var folders = false
+    var area: Catalog.Area?
 
     var body: some View {
-        let all = store.data.groupStats(in: period, project: project)
+        let all = store.data.groupStats(in: period, project: project).filter { g in area.map { Catalog.area(department: g.group.department) == $0 } ?? true }
         let stats = query.isEmpty ? all : filter(all)
         if stats.isEmpty {
             Empty(symbol: "shippingbox", title: query.isEmpty ? "Ingen varer i perioden" : "Ingen treff på «\(query)»", text: query.isEmpty ? "Velg en annen periode." : "Prøv et kortere ord eller en annen periode.")
@@ -112,6 +121,8 @@ struct ItemsList: View {
             if !query.isEmpty {
                 let products = stats.flatMap { g in g.products }
                 RowCard(items: products) { p in productRow(p) }
+            } else if folders && Set(stats.map { Catalog.area(department: $0.group.department) }).count > 1 {
+                areas(stats, total)
             } else {
                 let order = Dictionary(grouping: stats, by: { $0.group.department }).map { (name: $0.key, groups: $0.value, sum: $0.value.reduce(0) { $0 + $1.total }) }.sorted { $0.sum > $1.sum }
                 ForEach(order, id: \.name) { d in
@@ -121,10 +132,35 @@ struct ItemsList: View {
                     }.padding(.top, 8)
                     RowCard(items: d.groups) { g in
                         NavigationLink(value: Route.group(g.id, period, project)) {
-                            ListRow(title: g.group.name, subtitle: Analytics.quantityText(g.quantities) + (g.products.count > 1 ? ", \(g.products.count) ulike" : ""), value: Fmt.kr(g.total), chevron: true) { EmojiBadge(emoji: g.group.emoji) }
+                            ListRow(title: g.group.name, subtitle: Analytics.quantityText(g.quantities) + (g.products.count > 1 ? ", \(g.products.count) ulike" : ""), value: Fmt.kr(g.total, exact: false), chevron: true) { EmojiBadge(emoji: g.group.emoji) }
                         }.buttonStyle(.plain)
                     }
                 }
+            }
+        }
+    }
+
+    private struct AreaStat: Identifiable { var area: Catalog.Area; var groups: [GroupStat]; var sum: Ore; var id: String { area.id } }
+
+    private func areas(_ stats: [GroupStat], _ total: Ore) -> some View {
+        let list = Dictionary(grouping: stats) { Catalog.area(department: $0.group.department) }.map { AreaStat(area: $0.key, groups: $0.value, sum: $0.value.reduce(0) { $0 + $1.total }) }.sorted { $0.sum > $1.sum }
+        return VStack(spacing: 12) {
+            ForEach(list) { a in
+                NavigationLink(value: Route.area(a.area, period, project)) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 14) {
+                            Badge(symbol: a.area.symbol, color: .tint(a.area.color), size: 48, solid: true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.area.rawValue).font(.headline)
+                                Text(a.groups.prefix(3).map(\.group.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.soft).lineLimit(1)
+                            }
+                            Spacer(minLength: 6)
+                            Text(Fmt.kr(a.sum, exact: false)).font(.body.weight(.bold)).monospacedDigit().layoutPriority(1)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.soft.opacity(0.7)).accessibilityHidden(true)
+                        }
+                        Meter(value: Double(a.sum) / Double(max(1, total)), color: .tint(a.area.color), height: 6)
+                    }.card().accessibilityElement(children: .combine)
+                }.buttonStyle(.plain)
             }
         }
     }
@@ -144,6 +180,61 @@ struct ItemsList: View {
             }
             return hits.isEmpty ? nil : GroupStat(group: g.group, products: hits)
         }
+    }
+}
+
+/// Alt i én stor mappe, for eksempel Byggevarehandel.
+struct AreaDetail: View {
+    @EnvironmentObject var store: Store
+    var area: Catalog.Area
+    var project: UUID?
+    @State private var preset: RangePreset
+    @State private var from: Date
+    @State private var to: Date
+    @State private var query = ""
+
+    init(area: Catalog.Area, period: Period?, project: UUID?) {
+        self.area = area; self.project = project
+        let r = RangePreset.matching(period)
+        _preset = State(initialValue: r.preset); _from = State(initialValue: r.from); _to = State(initialValue: r.to)
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                RangePicker(preset: $preset, from: $from, to: $to)
+                ItemsList(period: preset.period(from, to), project: project, query: query, header: true, area: area)
+            }.padding(20)
+        }.screen().navigationTitle(area.rawValue).navigationBarTitleDisplayMode(.large).searchable(text: $query, prompt: "Søk i \(area.rawValue.lowercased())")
+    }
+}
+
+struct UnsortedRow: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let n = store.data.unsorted.count
+        NavigationLink(value: Route.unsorted) {
+            ListRow(title: n == 1 ? "Hva er denne varen?" : "Hva er disse \(n) varene?", subtitle: "Velg gruppe én gang, så husker appen det", chevron: true) { Badge(symbol: "questionmark", color: .warn) }.card(12)
+        }.buttonStyle(.plain)
+    }
+}
+
+/// Varer appen ikke kjenner. Et trykk, velg gruppe, ferdig.
+struct UnsortedView: View {
+    @EnvironmentObject var store: Store
+    @State private var editing: Product?
+    var body: some View {
+        let list = store.data.unsorted
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if list.isEmpty { Empty(symbol: "checkmark.circle.fill", title: "Alt er sortert", text: "Når appen møter en vare den ikke kjenner, spør den deg her.") } else {
+                    Text("Trykk på en vare og velg hva den er. Lignende varer sorteres samtidig.").font(.subheadline).foregroundStyle(Color.soft)
+                    RowCard(items: list) { p in
+                        let s = store.data.stat(for: p.id)
+                        Button { editing = p } label: { ListRow(title: p.name, subtitle: s?.purchases.first?.store, value: s.map { Fmt.kr($0.total) }, chevron: true) { EmojiBadge(emoji: Catalog.info(p.group).emoji) } }.buttonStyle(.plain)
+                    }
+                }
+            }.padding(20)
+        }.screen().navigationTitle("Ukjente varer").navigationBarTitleDisplayMode(.large).sheet(item: $editing) { ProductEditor(product: $0).environmentObject(store) }
     }
 }
 
@@ -174,10 +265,8 @@ struct GroupDetail: View {
 
     init(name: String, period: Period?, project: UUID?) {
         self.name = name; self.project = project
-        _from = State(initialValue: period?.start ?? Fmt.calendar.date(byAdding: .month, value: -1, to: Date())!)
-        _to = State(initialValue: period?.lastDay ?? Date())
-        let now = Date()
-        _preset = State(initialValue: period == nil ? .all : RangePreset.allCases.first { $0 != .custom && $0 != .all && $0.period(now, now) == period } ?? .custom)
+        let r = RangePreset.matching(period)
+        _preset = State(initialValue: r.preset); _from = State(initialValue: r.from); _to = State(initialValue: r.to)
     }
 
     var body: some View {
@@ -307,7 +396,7 @@ struct ProductEditor: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button("Lagre") {
-                        store.update { d in if let i = d.products.firstIndex(where: { $0.id == product.id }) { d.products[i].name = product.name; d.products[i].group = product.group; d.products[i].edited = true } }; dismiss()
+                        var more = 0; store.update { more = $0.teach(product) }; if more > 0 { store.say(more == 1 ? "Én lignende vare er også flyttet" : "\(more) lignende varer er også flyttet") }; dismiss()
                     }.disabled(product.name.trimmingCharacters(in: .whitespaces).isEmpty) }
                 }
         }

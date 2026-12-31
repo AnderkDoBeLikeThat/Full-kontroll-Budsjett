@@ -7,6 +7,8 @@ enum Route: Hashable {
     case product(UUID)
     case group(String, Period?, UUID?)
     case project(UUID)
+    case area(Catalog.Area, Period?, UUID?)
+    case unsorted, payslips
     case economy, budget, recurring, goals, shopping, prices, settings, months, household
 }
 
@@ -20,6 +22,9 @@ extension View {
             case .product(let id): ProductDetail(id: id)
             case .group(let g, let p, let pr): GroupDetail(name: g, period: p, project: pr)
             case .project(let id): ProjectDetail(id: id)
+            case .area(let a, let p, let pr): AreaDetail(area: a, period: p, project: pr)
+            case .unsorted: UnsortedView()
+            case .payslips: PayslipsView()
             case .economy: EconomyView()
             case .budget: BudgetView()
             case .recurring: RecurringView()

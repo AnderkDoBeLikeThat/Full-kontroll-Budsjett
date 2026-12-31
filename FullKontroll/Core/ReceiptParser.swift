@@ -67,6 +67,45 @@ enum ReceiptParser {
     private static let discountWords = #"(rabatt|avslag|kampanje|medlemstilbud|tilbud|mix\s?&?\s?match|\d\s?for\s?\d|kupong|prisavslag|personalkjøp|-\s?\d{1,2}\s?%)"#
     static let datePattern = #"(?<!\d)(\d{1,2})[./-]\s?(\d{1,2})[./-]\s?(20\d{2}|\d{2})(?!\d)"#
 
+    /// Beskjeder på ordrebekreftelser og digitale kvitteringer. De er aldri en vare.
+    private static let infoWords = #"\b(sms|e-?post|for henting|klar til henting|hentes|hentested|hentefrist|hentekode|du (?:mottar|får|kan|vil|har)|vi (?:sender|gir|har)|når (?:det|den|varen|varene|ordren|bestillingen)|ordre(?:nr|nummer|dato|status|bekreftelse|n)?|bestilling(?:en|snummer|sdato|snr)?|på lager|leveringsmåte|leveringsadresse|forventet|sporing|betalingsmåte|kundeservice|kundesenter|spørsmål|personvern|logg inn|last ned|skriv ut|del kvittering|dine? (?:ordre|kvittering|kjøp|bestilling))\b"#
+    static func isInfo(_ s: String) -> Bool { Rx.test(infoWords, s) }
+
+    // MARK: Mengde uten gangetegn
+
+    private static let unitNames = "stykker|stykk|" + units
+    private static let countLabel = #"(?:antall|ant\.?|mengde|kvantum|qty)\s*[:.]?\s*"#
+    private static let price = #"(\d{1,3}(?:[ .]\d{3})+(?:[,.]\d{2})?|\d+[,.]\d{2}|\d+)(?:,-)?"#
+
+    /// «Antall 12 stk 104,37 kr/stk» betyr det samme som «12 stk x 104,37». Skriv om, så resten av appen forstår det.
+    static func spellOut(_ s: String) -> String {
+        guard Rx.test(#"\d"#, s) else { return s }
+        let per = #"\s*(?:kr\.?|nok)?\s*(?:/|pr\.?\s|per\s|pr\.)\s*(?:"# + unitNames + #")\b\.?"#
+        let join = #"\s*[,;:|–-]?\s*(?:(?:x|à|á|a|@|\*)\s*)?(?:kr\.?|nok)?\s*"#
+        func put(_ m: [String]) -> String {
+            let p = m[3].replacingOccurrences(of: " ", with: "")
+            let unit = m[2].lowercased().hasPrefix("styk") || m[2].isEmpty ? "stk" : m[2]
+            return m[1] + " " + unit + " x " + (Rx.test(#"[,.]\d{2}$"#, p) ? p : p + ",00") + " "
+        }
+        var t = Rx.replace(#"(?<![\d.,\p{L}])(?:"# + countLabel + #")?(\d{1,4}(?:[.,]\d{1,3})?)\s*("# + unitNames + #")\b\.?"# + join + price + per, in: s) { put($0) }
+        t = Rx.replace(#"(?<!\p{L})"# + countLabel + #"(\d{1,4}(?:[.,]\d{1,3})?)()"# + join + price + per, in: t) { put($0) }
+        // «Antall: 2 stk» foran resten av raden
+        return Rx.replace(#"(?<!\p{L})(?:antall|ant\.?|kvantum)\s*[:.]?\s*(?=\d+\s*(?:"# + unitNames + #")\b)"#, in: t, with: "")
+    }
+
+    /// Rad som bare sier hvor mange, eller bare hva én koster.
+    static func looseCount(_ s: String) -> (quantity: Double?, unit: String?, price: Ore?)? {
+        if let m = Rx.first(#"^\W*(\d{1,4}(?:[.,]\d{1,3})?)\s*(stykker|stykk|stk|st|pk|pak|pakke|rl|rull|sk|sekk|plt|sett|kg|m|lm|m2|m²)\.?\W*$"#, in: s) ?? Rx.first(#"^\W*"# + countLabel + #"(\d{1,4}(?:[.,]\d{1,3})?)\s*("# + unitNames + #")\.?\W*$"#, in: s) ?? Rx.first(#"^\W*"# + countLabel + #"(\d{1,4}(?:[.,]\d{1,3})?)()\W*$"#, in: s),
+           let q = Fmt.parseNumber(m[1]), q > 0 { return (q, canonicalUnit(m[2]), nil) }
+        let label = #"(?:stykkpris|stk\.?\s?-?pris|enhetspris|pris\s*(?:pr\.?|per|/)\s*(?:enhet|"# + unitNames + #"))\s*:?\s*"#
+        let amount = #"(?:kr\.?\s*)?"# + price + #"\s*(?:kr\.?|nok)?"#
+        if let m = Rx.first(#"^\W*"# + label + amount + #"\W*$"#, in: s) ?? Rx.first(#"^\W*(?:pris\s*:?\s*)?"# + amount + #"\s*(?:/|pr\.?|per)\s*(?:"# + unitNames + #")\.?\W*$"#, in: s) {
+            let p = m[1].replacingOccurrences(of: " ", with: "")
+            return (nil, nil, Rx.test(#"[,.]\d{2}$"#, p) ? Self.amount(p) : Int(p.filter(\.isNumber)).map { $0 * 100 })
+        }
+        return nil
+    }
+
     // MARK: Rader
 
     /// Setter sammen fragmenter til rader slik de står på papiret.
@@ -207,6 +246,8 @@ enum ReceiptParser {
         let known = Stores.detect(in: head) ?? Stores.detect(in: Array(texts.suffix(6)), shortNames: false)
         out.store = known?.name
         out.storeType = known?.type ?? .annet
+        // «Obs» og «BYGG» kan stå på hver sin linje.
+        if out.store == "Obs", (head + texts.suffix(6)).contains(where: { Rx.test(#"\bbygg\b"#, $0) }) { out.store = "Obs BYGG"; out.storeType = .byggevare }
 
         if InvoiceParser.looksLikeInvoice(out.text) {
             InvoiceParser.parse(rows: rows, into: &out, now: now)
@@ -225,6 +266,7 @@ enum ReceiptParser {
             let top = out.kind == .receipt ? head.firstIndex { !Rx.all(money, in: $0).isEmpty } ?? head.count : head.count
             out.store = guessStore(Array(head.prefix(top)))
         }
+        if out.store == "Obs", Catalog.storeType(fromGroups: out.lines.compactMap { Catalog.classify($0.name) }) == .byggevare { out.store = "Obs BYGG"; out.storeType = .byggevare }
         if known == nil {
             let groups = out.lines.compactMap { Catalog.classify($0.name) }
             out.storeType = out.kind == .invoice && groups.isEmpty ? .tjeneste : Catalog.storeType(fromGroups: groups)
@@ -246,7 +288,7 @@ enum ReceiptParser {
     /// Deler en rad i navn, mengde, enhetspris og sum.
     static func item(from row: String, invoice: Bool = false, store: StoreType = .annet) -> Item {
         var it = Item()
-        var s = row
+        var s = spellOut(row)
         if let m = Rx.first(#"(?<!\d)(\d{12,14}|\d{8})(?!\d|[,.]\d)"#, in: s) {
             it.ean = m[1]
             s = s.replacingOccurrences(of: m[1], with: "  ")
@@ -333,7 +375,7 @@ enum ReceiptParser {
     static func canonicalUnit(_ u: String) -> String? {
         switch u.lowercased() {
         case "": return nil
-        case "st", "stk", "an": return "stk"
+        case "st", "stk", "an", "stykk", "stykker": return "stk"
         case "kilo", "kg": return "kg"
         case "g", "gr": return "g"
         case "l", "ltr", "liter": return "l"
@@ -360,6 +402,12 @@ enum ReceiptParser {
         var lines: [ReceiptLine] = []
         var detailed = false
         var pending: (name: String, ean: String?, row: TextRow)?
+        /// Navnene som er sett siden forrige vare. Det siste er ikke alltid det riktige.
+        var seen: [(name: String, ean: String?, row: TextRow)] = []
+        /// Antall og stykkpris som står på hver sin rad.
+        var loose: (quantity: Double?, unit: String?, price: Ore?) = (nil, nil, nil)
+        /// Varer der det er usikkert om beløpet gjelder én eller alle. Summen avgjør.
+        var unsure: Set<UUID> = []
         var positiveDiscounts: [(line: Int, amount: Ore)] = []
         var end = rows.count
 
@@ -373,13 +421,47 @@ enum ReceiptParser {
             line.isDeposit = Rx.test(#"^(\+?\s?pant\b|flaskepant|panteretur|pantretur|flaskeretur|retur pant)|\bpant$"#, name)
             lines.append(line)
             detailed = it.quantity != nil
-            pending = nil
+            pending = nil; seen = []; loose = (nil, nil, nil)
+        }
+        /// Velger det navnet som ligner mest på en vare.
+        func bestName() -> (name: String, ean: String?, row: TextRow)? {
+            guard let last = pending, seen.count > 1, store != .dagligvare, Catalog.classify(last.name, store: store) == nil else { return pending }
+            return seen.dropLast().suffix(4).last { $0.name.contains(" ") && Catalog.classify($0.name, store: store) != nil } ?? last
+        }
+        func grow(_ i: Int, _ row: TextRow) { if let b = lines[i].box, lines[i].page == row.page { lines[i].box = b.union(row.box) } }
+        /// Bruker antall og stykkpris fra egne rader når begge er kjent.
+        func useLoose(_ row: TextRow) {
+            guard let q = loose.quantity else { return }
+            if let p = loose.price {
+                let sum = Int((q * Double(p)).rounded())
+                if let n = bestName() { add(Item(quantity: q, unit: loose.unit), name: n.name, ean: n.ean, total: sum, row: row, from: n.row) }
+                else if let last = lines.indices.last, !detailed || unsure.contains(lines[last].id) {
+                    lines[last].quantity = q; lines[last].unit = loose.unit ?? "stk"
+                    if p == lines[last].total + lines[last].discount, q > 1 { lines[last].total = sum - lines[last].discount }
+                    unsure.remove(lines[last].id); detailed = true; grow(last, row)
+                }
+                loose = (nil, nil, nil)
+            } else if pending == nil, let last = lines.indices.last, !detailed {
+                lines[last].quantity = q; lines[last].unit = loose.unit ?? "stk"
+                if q > 1 { unsure.insert(lines[last].id) }
+                detailed = true; grow(last, row)
+            }
         }
 
         for (i, row) in rows.enumerated() where i >= start {
             let raw = row.text
             let low = TextTools.clean(raw).lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " *=:-_"))
             if low.isEmpty { continue }
+            if !invoice, let c = looseCount(low) {
+                if let q = c.quantity { loose.quantity = q; loose.unit = c.unit }
+                if let p = c.price { loose.price = p }
+                useLoose(row)
+                continue
+            }
+            // «Sum 980,00» under varen, der den virkelige summen kommer lenger ned
+            if !invoice, let m = Rx.first(#"^(?:sum|totalt?|beløp|linjesum|delsum)\s*:?\s*(?:kr\.?\s*)?"# + money + #"\s*(?:kr\.?|nok)?$"#, in: low), let t = amount(m[1]),
+               let last = lines.last, detailed, pending == nil, near(Double(last.total), Double(t)),
+               rows.dropFirst(i + 1).contains(where: { Rx.test(totalWords, $0.text) && !Rx.test(notTotal, $0.text) && (Rx.all(money, in: $0.text).last.flatMap { amount($0[1]) } ?? 0) > t }) { continue }
             if Rx.test(subtotalWords, low) { pending = nil; continue }
             if Rx.test(totalWords, low), !Rx.test(#"^(beløp|kjøp|tot)\b"#, low) || !lines.isEmpty {
                 let isHeader = Rx.all(money, in: raw).isEmpty && lines.isEmpty
@@ -403,7 +485,12 @@ enum ReceiptParser {
             if lines.isEmpty && Rx.all(money, in: raw).isEmpty && Stores.detect(in: [raw]) != nil { pending = nil; continue }
             if Rx.test(#"\b\d{4}\s+[a-zæøå]{2,}\s*$"#, low) && Rx.all(money, in: raw).isEmpty && lines.isEmpty { continue }
 
-            let it = item(from: raw, invoice: invoice, store: store)
+            var it = item(from: raw, invoice: invoice, store: store)
+            if !invoice, isInfo(low) {
+                // Beløpet på raden hører til varen over, ikke til beskjeden.
+                guard it.total != nil || it.price != nil else { continue }
+                it.name = ""
+            }
             let isDepositReturn = Rx.test(#"(pant|flaske)\s?-?(e?retur)|retur pant"#, low)
 
             // Rabatt på forrige vare
@@ -426,24 +513,31 @@ enum ReceiptParser {
             if hasName(it.name) && !(onlyAmounts(it.name) && (pending != nil || !lines.isEmpty)) {
                 if let t = it.total {
                     add(it, name: it.name, ean: it.ean, total: t, row: row)
+                    detailed = it.quantity != nil
                 } else if let q = it.quantity, let p = it.price {
                     add(it, name: it.name, ean: it.ean, total: Int((q * Double(p)).rounded()), row: row)
                 } else {
-                    pending = (it.name, it.ean, row)
+                    pending = (it.name, it.ean, row); seen.append(pending!); loose = (nil, nil, nil)
                 }
                 continue
             }
             // Rad uten navn: mengde, pris eller strekkode som hører til en annen rad.
-            if let p = pending {
-                if let t = it.total ?? it.price.flatMap({ pr in it.quantity.map { Int(($0 * Double(pr)).rounded()) } }) {
+            let bare = Rx.first(#"^\W*(\d{1,4})\s*("# + units + #")\.?\s+(?:kr\.?\s*)?"# + money + #"\s*(?:kr\.?|nok)?\s*$"#, in: spellOut(raw))
+            if let p = bestName() {
+                if it.quantity == nil, let t = it.total {
+                    // «2 stk 149,00» uten gangetegn, eller antallet på raden over
+                    if let bare, let q = Double(bare[1]) { it.quantity = q; it.unit = canonicalUnit(bare[2]) } else if let q = loose.quantity { it.quantity = q; it.unit = loose.unit }
+                    add(it, name: p.name, ean: it.ean ?? p.ean, total: t, row: row, from: p.row)
+                    if (it.quantity ?? 1) > 1, let id = lines.last?.id { unsure.insert(id) }
+                } else if let t = it.total ?? it.price.flatMap({ pr in it.quantity.map { Int(($0 * Double(pr)).rounded()) } }) {
                     add(it, name: p.name, ean: it.ean ?? p.ean, total: t, row: row, from: p.row)
                 } else if it.ean != nil {
                     pending?.ean = it.ean
                 }
-            } else if let last = lines.indices.last, it.price == nil, !detailed, let m = Rx.first(#"^\W*(\d{1,4})\s*("# + units + #")\.?\s+"# + money + #"\s*$"#, in: raw),
-                      let q = Double(m[1]), q > 1, let t = amount(m[3]), near(q * Double(lines[last].total + lines[last].discount), Double(t)) {
+            } else if let last = lines.indices.last, it.price == nil, !detailed, let m = bare,
+                      let q = Double(m[1]), q > 1, let t = amount(m[3]), near(q * Double(lines[last].total + lines[last].discount), Double(t)) || near(q * Double(t), Double(lines[last].total + lines[last].discount)) {
                 // Enhetspris på raden over, mengde og sum her: «GIPSPLATE 119,00 / 8 STK 952,00»
-                lines[last].quantity = q; lines[last].unit = canonicalUnit(m[2]) ?? "stk"; lines[last].total = t; detailed = true
+                lines[last].quantity = q; lines[last].unit = canonicalUnit(m[2]) ?? "stk"; lines[last].total = max(t, lines[last].total); detailed = true
                 if let b = lines[last].box, lines[last].page == row.page { lines[last].box = b.union(row.box) }
             } else if let last = lines.indices.last {
                 if let q = it.quantity, let p = it.price, !detailed {
@@ -455,6 +549,9 @@ enum ReceiptParser {
                         lines[last].total = t; lines[last].quantity = q; lines[last].unit = it.unit ?? "stk"; detailed = true
                     } else if p == gross && it.total == nil {
                         lines[last].total = Int(sum.rounded()); lines[last].quantity = q; lines[last].unit = it.unit ?? "stk"; detailed = true
+                    } else if q > 1, spellOut(raw) != raw, Double(p) <= Double(gross) * 1.01 {
+                        // Antallet står tydelig, selv om rabatt eller mva gjør at regnestykket ikke går helt opp.
+                        lines[last].quantity = q; lines[last].unit = it.unit ?? "stk"; detailed = true
                     } else { continue }
                     if let b = lines[last].box, lines[last].page == row.page { lines[last].box = b.union(row.box) }
                 }
@@ -468,6 +565,16 @@ enum ReceiptParser {
             let extra = positiveDiscounts.reduce(0) { $0 + $1.amount }
             if let target, abs(sum - target) > 100, abs(sum + extra - target) <= 100 {
                 for d in positiveDiscounts { lines[d.line].total += d.amount; lines[d.line].discount -= d.amount }
+            }
+        }
+        // Gjelder «149,00» én eller alle? Bare ett av svarene gir summen på kvitteringen.
+        let open = lines.indices.filter { unsure.contains(lines[$0].id) }
+        if !open.isEmpty, end < rows.count, let target = findTotal(rows, lineSum: 0, from: end) {
+            let sum = lines.reduce(0) { $0 + $1.total }
+            let extra = open.map { Int((Double(lines[$0].total) * (lines[$0].quantity - 1)).rounded()) }
+            if abs(sum - target) > 50, let mask = (1..<(1 << min(open.count, 12))).first(where: { m in
+                abs(sum + extra.indices.filter { $0 < 12 && m >> $0 & 1 == 1 }.reduce(0) { $0 + extra[$1] } - target) <= 50 }) {
+                for (k, i) in open.enumerated() where k < 12 && mask >> k & 1 == 1 { lines[i].total += extra[k] }
             }
         }
         return (lines, end)

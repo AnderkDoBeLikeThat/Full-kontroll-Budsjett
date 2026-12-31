@@ -31,9 +31,6 @@ struct SettingsView: View {
                 Button { export(Export.lines(store.data), "Full kontroll varer") } label: { label("Alle varer til Excel (CSV)", "tablecells", 10) }
                 Button { export(Export.money(store.data), "Full kontroll betalinger") } label: { label("Alle betalinger til Excel (CSV)", "tablecells", 10) }
             } header: { Text("Dataene dine") } footer: { Text((home.isOn ? "Dataene ligger på telefonene i husstanden og i iCloud." : "Alt ligger bare på denne telefonen.") + " Lagre en sikkerhetskopi i Filer eller iCloud Drive av og til. Den inneholder også bildene.") }
-            if SmartSort.isAvailable {
-                Section { toggle("Sorter ukjente varer smartere", "sparkles", 6, \.smartAI) } footer: { Text("Bruker Apple Intelligence på telefonen. Beløp blir aldri endret av den.") }
-            }
             Section("Om") {
                 Link(destination: URL(string: "https://anderkdobelikethat.github.io/full-kontroll/privacy.html")!) { label("Personvern", "hand.raised.fill", 11) }
                 HStack { label("Versjon", "info.circle.fill", 11); Spacer(); Text(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "").foregroundStyle(Color.soft) }
@@ -41,7 +38,7 @@ struct SettingsView: View {
             Section { Button("Slett alt innhold", role: .destructive) { if home.isOn { error = shared } else { wiping = true } }.foregroundStyle(Color.bad) }
         }
         .scrollContentBackground(.hidden).screen().navigationTitle("Innstillinger").navigationBarTitleDisplayMode(.inline)
-        .overlay { if working { ProgressView("Vent litt …").padding(24).background(Color.card, in: RoundedRectangle(cornerRadius: 18)) } }
+        .overlay { if working { ProgressView("Vent litt …").padding(24).surface() } }
         .sheet(item: $share) { ShareSheet(url: $0.url) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { if case .success(let u) = $0 { pending = u } }
         .alert("Det gikk ikke", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }

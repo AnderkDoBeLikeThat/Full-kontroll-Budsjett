@@ -163,6 +163,8 @@ struct ReceiptLine: Codable, Identifiable, Hashable {
     var priceUnknown: Bool? = nil
     /// Prisen er hentet fra et tidligere kjøp.
     var estimated: Bool? = nil
+    /// Gruppen brukeren valgte ved skanning. Flyttes til varen når kvitteringen lagres.
+    var group: String? = nil
 
     var hasPrice: Bool { priceUnknown != true }
     var unitPrice: Ore {
@@ -239,6 +241,7 @@ struct Entry: Codable, Identifiable, Hashable {
     var recurringID: UUID? = nil
     var note: String = ""
     var by: String? = nil
+    var payslip: Payslip? = nil
 }
 
 enum Interval: String, Codable, CaseIterable, Identifiable {
@@ -327,7 +330,7 @@ struct AppSettings: Codable, Hashable {
 ///
 /// Nye felt i modellene må være valgfrie (`?`), ellers kan ikke eldre datafiler leses.
 struct AppData: Codable {
-    var version = 1
+    var version = 2
     var projects: [Project] = []
     var receipts: [Receipt] = []
     var products: [Product] = []

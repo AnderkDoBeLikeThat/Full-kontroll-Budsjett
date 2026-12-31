@@ -48,11 +48,11 @@ struct ManualEntryView: View {
                     FieldRow(label: "Prosjekt") { Picker("Prosjekt", selection: $receipt.projectID) { ForEach(store.activeProjects) { Text($0.name).tag($0.id) } }.labelsHidden() }
                     Divider().overlay(Color.line)
                     FieldRow(label: "Kategori") { Picker("Kategori", selection: $receipt.categoryID) { ForEach(store.data.categories.filter { !$0.isIncome }) { Text($0.name).tag($0.id) } }.labelsHidden() }
-                }.padding(.horizontal, 16).padding(.vertical, 4).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }.padding(.horizontal, 16).padding(.vertical, 4).surface()
 
                 Heading("Varer")
                 if receipt.lines.isEmpty { Text("Du trenger ikke føre varene. Summen er nok.").font(.subheadline).foregroundStyle(Color.soft) }
-                LineList(lines: receipt.lines) { editing = $0 }
+                LineList(lines: receipt.lines, type: receipt.storeType) { editing = $0 }
                 Button { editing = ReceiptLine(raw: "", name: "", total: 0, priceUnknown: true) } label: { Label("Legg til vare", systemImage: "plus") }.buttonStyle(PrimaryButton(quiet: true))
             }.padding(20)
         }
@@ -63,7 +63,7 @@ struct ManualEntryView: View {
         }
         .navigationTitle("Uten kvittering").navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { l in
-            LineEditor(line: l, image: nil, projectID: receipt.projectID, store: receipt.store) { n in
+            LineEditor(line: l, image: nil, projectID: receipt.projectID, store: receipt.store, type: receipt.storeType) { n in
                 if let i = receipt.lines.firstIndex(where: { $0.id == n.id }) { receipt.lines[i] = n } else { receipt.lines.append(n) }
                 if !totalTouched { total = nil }
             } delete: { receipt.lines.removeAll { $0.id == l.id } }.environmentObject(store)

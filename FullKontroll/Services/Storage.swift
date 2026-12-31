@@ -120,7 +120,7 @@ enum Storage {
         }
         try h.write(contentsOf: magic)
         try put("data.json", JSONEncoder().encode(d))
-        for r in d.receipts { for p in r.pages { try autoreleasepool { if let raw = try? Data(contentsOf: imageURL(p)) { try put(p, raw) } } } }
+        for p in d.imageNames { try autoreleasepool { if let raw = try? Data(contentsOf: imageURL(p)) { try put(p, raw) } } }
         return url
     }
 

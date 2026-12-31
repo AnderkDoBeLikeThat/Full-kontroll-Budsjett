@@ -38,7 +38,9 @@ enum Consensus {
         let stores = votes(readings.map(\.store))
         if let s = stores.first {
             let knownStore = stores.first { v in Stores.all.contains { $0.name == v.0 } }
-            let pick = knownStore ?? s
+            var pick = knownStore ?? s
+            // Så noen «Obs BYGG», er det ikke dagligvarebutikken «Obs».
+            if pick.0 == "Obs", let b = stores.first(where: { $0.0 == "Obs BYGG" }) { pick = b }
             if let r = readings.first(where: { $0.store == pick.0 }) { best.store = r.store; if knownStore != nil { best.storeType = r.storeType } }
             if knownStore == nil && (pick.1 * 2 <= n && n > 1) {
                 best.doubts.append(Doubt(field: .store, question: "Hvilken butikk er dette?", names: stores.prefix(4).map(\.0)))

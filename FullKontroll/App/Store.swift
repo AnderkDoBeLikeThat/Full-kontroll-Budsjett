@@ -11,7 +11,7 @@ struct Draft: Identifiable {
     var proven: Bool
 }
 
-enum ScanSource: String, Identifiable { case choose, camera, photos, file, manual; var id: String { rawValue } }
+enum ScanSource: String, Identifiable { case choose, camera, photos, file, manual, payslip; var id: String { rawValue } }
 
 struct ScanRequest: Identifiable {
     let id = UUID()
@@ -26,6 +26,9 @@ enum AppTab: Hashable { case home, receipts, items, projects }
 final class Store: ObservableObject {
     @Published private(set) var data: AppData
     @Published var tab: AppTab = .home
+    /// Hvor du er i hver fane. Et trykk på fanen tømmer den.
+    @Published var paths: [AppTab: NavigationPath] = [:]
+    @Published private(set) var fresh: [AppTab: Int] = [:]
     @Published var scan: ScanRequest?
     @Published var askOpen = false
     @Published var toast: String?
@@ -37,13 +40,23 @@ final class Store: ObservableObject {
         isDemo = demo != nil
         let loaded = demo ?? Storage.load()
         data = loaded ?? AppData()
+        if loaded != nil { data.improve() }
         if data.projects.isEmpty {
             let p = Project(name: "Dagligdags", symbol: "cart.fill", color: 0)
             data.projects = [p]; data.everydayProjectID = p.id
         }
         tick()
         // Uten lesbare data vet vi ikke hvilke bilder som er i bruk, så da ryddes ingenting.
-        if !isDemo && loaded != nil { Storage.cleanImages(keeping: Set(data.receipts.flatMap(\.pages))) }
+        if !isDemo && loaded != nil { Storage.cleanImages(keeping: Set(data.imageNames)) }
+    }
+
+    func path(_ t: AppTab) -> Binding<NavigationPath> { Binding(get: { self.paths[t] ?? NavigationPath() }, set: { self.paths[t] = $0 }) }
+
+    /// Trykk på en fane går alltid til starten av den. Er du der allerede, nullstilles søk og filter.
+    func open(_ t: AppTab) {
+        let atRoot = paths[t]?.isEmpty ?? true
+        if !atRoot { paths[t] = NavigationPath() } else if tab == t { fresh[t, default: 0] += 1 }
+        tab = t
     }
 
     func update(_ change: (inout AppData) -> Void) {
@@ -65,7 +78,7 @@ final class Store: ObservableObject {
     private var remindTask: Task<Void, Never>?
 
     /// Prøver på nytt når appen kommer fram, hvis dataene ikke var tilgjengelige ved start.
-    func reloadIfLocked() { if !isDemo, Storage.locked, let d = Storage.load() { data = d; tick() } }
+    func reloadIfLocked() { if !isDemo, Storage.locked, var d = Storage.load() { d.improve(); data = d; tick() } }
 
     func flush() { if !isDemo { Storage.save(data, wait: true) } }
 
@@ -87,7 +100,7 @@ final class Store: ObservableObject {
 
     func draft(from out: ReceiptReader.Output, project: UUID?) -> Draft {
         let p = out.parsed
-        var r = Receipt(projectID: project ?? everyday, store: p.store ?? "", storeType: p.storeType, categoryID: p.storeType.defaultCategory,
+        var r = Receipt(projectID: project ?? everyday, store: p.store.map { Stores.canonical($0, among: data.storeNames) } ?? "", storeType: p.storeType, categoryID: p.storeType.defaultCategory,
                         date: p.date ?? Date(), total: p.total ?? p.lineSum)
         // Har du handlet her før, brukes butikktypen og kategorien du valgte sist.
         if let last = data.receipts.filter({ $0.store == r.store && $0.kind == p.kind }).max(by: { $0.created < $1.created }) {
@@ -104,12 +117,12 @@ final class Store: ObservableObject {
         r.pages = draft.images.compactMap { Storage.saveImage($0) }
         if r.pages.count < draft.images.count { say("Bildet ble ikke lagret. Sjekk om telefonen er full.") }
         r.by = data.settings.myName
-        if r.store.trimmingCharacters(in: .whitespaces).isEmpty { r.store = "Ukjent butikk" }
+        r.store = Stores.canonical(r.store, among: data.storeNames)
+        if r.store.isEmpty { r.store = "Ukjent butikk" }
         update { d in
             d.link(&r)
             d.receipts.append(r)
         }
-        sortUnknown()
         return r.id
     }
 
@@ -123,6 +136,7 @@ final class Store: ObservableObject {
                     new.lines[j].productID = nil
                 }
             }
+            new.store = Stores.canonical(new.store, among: d.storeNames)
             d.link(&new)
             d.receipts[i] = new
             d.removeUnusedProducts()
@@ -134,22 +148,10 @@ final class Store: ObservableObject {
         Storage.deleteImages(r.pages)
     }
 
-    /// Lar modellen på telefonen plassere varer ordlisten ikke kjenner.
-    func sortUnknown() {
-        guard data.settings.smartAI, SmartSort.isAvailable else { return }
-        let names = data.products.filter { $0.group == Catalog.otherGroup && !$0.edited }.map(\.name)
-        guard !names.isEmpty else { return }
-        Task {
-            let g = await SmartSort.groups(for: names)
-            guard !g.isEmpty else { return }
-            update { d in for i in d.products.indices where d.products[i].group == Catalog.otherGroup { if let n = g[d.products[i].name] { d.products[i].group = n } } }
-        }
-    }
-
-    func restore(_ d: AppData) { update { $0 = d } }
+    func restore(_ d: AppData) { var d = d; d.improve(); update { $0 = d } }
 
     func deleteEverything() {
-        Storage.deleteImages(data.receipts.flatMap(\.pages))
+        Storage.deleteImages(data.imageNames)
         try? FileManager.default.removeItem(at: Storage.root.appendingPathComponent("for-husstand.json"))
         let p = Project(name: "Dagligdags", symbol: "cart.fill", color: 0)
         update { d in d = AppData(); d.projects = [p]; d.everydayProjectID = p.id; d.settings.onboarded = true }

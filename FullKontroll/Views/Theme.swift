@@ -13,9 +13,11 @@ extension Color {
     static let line = dynamic(0xDDE3DB, 0x2A3735)
     static let brand = dynamic(0x0B6B4F, 0x3FC796)
     static let brandDeep = dynamic(0x0A4B39, 0x11573F)
+    static let brandLight = dynamic(0x12805F, 0x17674C)
     static let good = dynamic(0x1B7F4B, 0x55D08B)
     static let warn = dynamic(0xA85B00, 0xF2B24B)
     static let bad = dynamic(0xB3322B, 0xFF7D72)
+    static let shade = Color(UIColor { $0.userInterfaceStyle == .dark ? .clear : UIColor(red: 0.05, green: 0.2, blue: 0.14, alpha: 0.075) })
     static let onBrand = dynamic(0xFFFFFF, 0x06231A)
 
     static let palette: [Color] = [
@@ -36,12 +38,16 @@ struct CardStyle: ViewModifier {
     var padding: CGFloat = 16
     func body(content: Content) -> some View {
         content.padding(padding).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .surface()
     }
 }
 
 extension View {
     func card(_ padding: CGFloat = 16) -> some View { modifier(CardStyle(padding: padding)) }
+    /// Hvit flate med svak skygge, så kortene løfter seg fra bakgrunnen.
+    func surface(_ radius: CGFloat = 18) -> some View {
+        background { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(Color.card).shadow(color: .shade, radius: 9, y: 3) }
+    }
     func screen() -> some View { background(Color.paper.ignoresSafeArea()).foregroundStyle(Color.ink) }
     /// Store tall: avrundede og like brede sifre.
     func figure(_ size: CGFloat, _ weight: Font.Weight = .bold) -> some View { modifier(Figure(size: size, weight: weight)) }
@@ -61,9 +67,10 @@ struct Badge: View {
     var symbol: String
     var color: Color
     var size: CGFloat = 40
+    var solid = false
     var body: some View {
-        Image(systemName: symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(color)
-            .frame(width: size, height: size).background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+        Image(systemName: symbol).font(.system(size: size * 0.42, weight: .semibold)).foregroundStyle(solid ? Color.white : color)
+            .frame(width: size, height: size).background(solid ? AnyShapeStyle(color.gradient) : AnyShapeStyle(color.opacity(0.15)), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
             .accessibilityHidden(true)
     }
 }
@@ -180,7 +187,7 @@ struct RowCard<Data: RandomAccessCollection, Row: View>: View where Data.Element
                 if i.id != items.last?.id { Divider().overlay(Color.line).padding(.leading, 52) }
             }
         }.padding(.horizontal, 14).padding(.vertical, 5)
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .surface()
     }
 }
 

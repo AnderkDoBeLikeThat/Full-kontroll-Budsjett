@@ -5,6 +5,7 @@ struct EconomyView: View {
     @EnvironmentObject var store: Store
     @State private var offset = 0
     @State private var adding: EntryDraft?
+    @State private var slip: PayslipDraft?
 
     var body: some View {
         let now = Date()
@@ -36,21 +37,24 @@ struct EconomyView: View {
                     } }.card()
                 }
                 VStack(spacing: 0) {
+                    link(.payslips, "Lønn", payText, "banknote.fill", 10); div
                     link(.budget, "Budsjett", "Sett et tak per kategori", "gauge.with.needle.fill", 0); div
                     link(.recurring, "Faste poster", recurringText, "repeat", 6); div
                     link(.goals, "Sparemål", store.data.goals.isEmpty ? "Spar til noe du ønsker deg" : "\(store.data.goals.count) mål", "star.fill", 3); div
                     link(.months, "Måned for måned", "Se utviklingen over tid", "chart.bar.xaxis", 2)
-                }.padding(.horizontal, 14).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }.padding(.horizontal, 14).surface()
                 Heading("Inntekter og utgifter", actionTitle: "Legg til") { adding = EntryDraft() }
                 if entries.isEmpty { Text("Kvitteringer og fakturaer ligger under Kvitteringer.").font(.subheadline).foregroundStyle(Color.soft) } else {
-                    RowCard(items: entries) { e in Button { adding = EntryDraft(entry: e) } label: { EntryRow(entry: e) }.buttonStyle(.plain) }
+                    RowCard(items: entries) { e in Button { if e.payslip != nil { slip = PayslipDraft(entry: e) } else { adding = EntryDraft(entry: e) } } label: { EntryRow(entry: e) }.buttonStyle(.plain) }
                 }
             }.padding(20)
         }.screen().navigationTitle("Økonomi").navigationBarTitleDisplayMode(.large).sheet(item: $adding) { EntryEditor(draft: $0).environmentObject(store) }
+            .sheet(item: $slip) { d in NavigationStack { PayslipForm(draft: d) { slip = nil }.toolbar { ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { slip = nil } } } }.environmentObject(store) }
     }
 
     private struct Slice: Identifiable { var category: BudgetCategory; var sum: Ore; var id: String { category.id } }
     private var div: some View { Divider().overlay(Color.line).padding(.leading, 52) }
+    private var payText: String { store.data.payslips.first.map { "Sist \(Fmt.kr($0.amount, exact: false)), \(Fmt.dayMonth($0.date))" } ?? "Les inn lønnsslipper" }
     private var recurringText: String {
         let m = store.data.recurring.filter { $0.active && !$0.isIncome }.reduce(0) { $0 + $1.monthly }
         return m > 0 ? "\(Fmt.kr(m, exact: false)) i måneden" : "Husleie, strøm og abonnementer"
@@ -172,7 +176,7 @@ struct RecurringEditor: View {
                         FieldRow(label: "Kategori") { Picker("Kategori", selection: $item.categoryID) { ForEach(store.data.categories.filter { $0.isIncome == item.isIncome }) { Text($0.name).tag($0.id) } }.labelsHidden() }
                         if !item.isIncome { Divider().overlay(Color.line); Toggle("Varsle dagen før", isOn: $item.remind).frame(minHeight: 46).foregroundStyle(Color.soft) }
                         if !isNew { Divider().overlay(Color.line); Toggle("Aktiv", isOn: $item.active).frame(minHeight: 46).foregroundStyle(Color.soft) }
-                    }.padding(.horizontal, 16).padding(.vertical, 4).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }.padding(.horizontal, 16).padding(.vertical, 4).surface()
                     if !isNew { Button("Slett", role: .destructive) { store.update { $0.recurring.removeAll { $0.id == item.id } }; dismiss() }.frame(minHeight: 44).foregroundStyle(Color.bad); Text("Det som allerede er ført, blir stående.").font(.footnote).foregroundStyle(Color.soft) }
                 }.padding(20)
             }.hideKeyboardOnScroll().screen().navigationTitle(isNew ? "Ny fast post" : "Endre").navigationBarTitleDisplayMode(.inline)
@@ -257,7 +261,7 @@ struct GoalEditor: View {
                 VStack(spacing: 14) {
                     TextField("Hva sparer du til?", text: $goal.name).font(.title3.weight(.semibold)).card()
                     AmountField(title: "Mål", ore: $target, big: true).card(20)
-                    VStack(spacing: 0) { Toggle("Ha en frist", isOn: $dated).frame(minHeight: 46); if dated { Divider(); FieldRow(label: "Frist") { DatePicker("Frist", selection: $day, in: Date()..., displayedComponents: .date).labelsHidden() } } }.padding(.horizontal, 16).background(Color.card, in: RoundedRectangle(cornerRadius: 18))
+                    VStack(spacing: 0) { Toggle("Ha en frist", isOn: $dated).frame(minHeight: 46); if dated { Divider(); FieldRow(label: "Frist") { DatePicker("Frist", selection: $day, in: Date()..., displayedComponents: .date).labelsHidden() } } }.padding(.horizontal, 16).surface()
                     SymbolColorPicker(symbol: $goal.symbol, color: $goal.color, symbols: symbols).card()
                     if exists { Button("Slett målet", role: .destructive) { store.update { $0.goals.removeAll { $0.id == goal.id } }; dismiss() }.frame(minHeight: 44).foregroundStyle(Color.bad) }
                 }.padding(20)

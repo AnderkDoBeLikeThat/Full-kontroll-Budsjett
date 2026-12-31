@@ -119,7 +119,7 @@ final class HouseholdSync: ObservableObject, CKSyncEngineDelegate {
             let id = CKRecord.ID(recordName: name, zoneID: zoneID)
             return raw == nil ? .deleteRecord(id) : .saveRecord(id)
         }
-        let used = Set(store.data.receipts.flatMap(\.pages))
+        let used = Set(store.data.imageNames)
         for p in used.subtracting(saved.images) where FileManager.default.fileExists(atPath: Storage.imageURL(p).path) { out.append(.saveRecord(CKRecord.ID(recordName: Self.imagePrefix + p, zoneID: zoneID))) }
         for p in saved.images.subtracting(used) { out.append(.deleteRecord(CKRecord.ID(recordName: Self.imagePrefix + p, zoneID: zoneID))) }
         if !out.isEmpty { engine.state.add(pendingRecordZoneChanges: out) }

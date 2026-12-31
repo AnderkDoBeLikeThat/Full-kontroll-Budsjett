@@ -103,7 +103,7 @@ struct ReceiptDetail: View {
                 }
                 if r.kind == .invoice { InvoiceBox(receipt: r) }
                 if narrow { compact(r) } else {
-                    LineList(lines: r.lines, selected: selected) { l in
+                    LineList(lines: r.lines, type: r.storeType, selected: selected) { l in
                         withAnimation(.snappy) { selected = selected == l.id ? nil : l.id; if selected != nil { page = l.page } }
                     }
                 }
@@ -195,7 +195,7 @@ struct ReceiptEditor: View {
                     ReceiptFields(receipt: $receipt)
                     TextField("Notat", text: $receipt.note, axis: .vertical).lineLimit(1...5).card()
                     Heading("Varer")
-                    LineList(lines: receipt.lines) { editing = $0 }
+                    LineList(lines: receipt.lines, type: receipt.storeType) { editing = $0 }
                     Button { editing = ReceiptLine(raw: "", name: "", total: max(0, receipt.total - receipt.lineSum)) } label: { Label("Legg til vare", systemImage: "plus") }.buttonStyle(PrimaryButton(quiet: true))
                 }.padding(20)
             }
@@ -205,7 +205,7 @@ struct ReceiptEditor: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Lagre") { store.change(receipt); store.say("Endringen er lagret"); dismiss() } }
             }
             .sheet(item: $editing) { l in
-                LineEditor(line: l, image: crop(l), projectID: receipt.projectID, store: receipt.store) { n in
+                LineEditor(line: l, image: crop(l), projectID: receipt.projectID, store: receipt.store, type: receipt.storeType) { n in
                     if let i = receipt.lines.firstIndex(where: { $0.id == n.id }) { receipt.lines[i] = n } else { receipt.lines.append(n) }
                 } delete: { receipt.lines.removeAll { $0.id == l.id } }.environmentObject(store)
             }

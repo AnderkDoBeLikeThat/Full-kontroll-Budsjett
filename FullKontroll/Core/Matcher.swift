@@ -45,7 +45,7 @@ enum Matcher {
         "plate", "plater", "fugemasse", "tube", "patron", "stk", "pk", "pakke", "pose", "boks", "flaske", "beger", "av", "og", "i",
         "med", "til", "for", "den", "ca", "a", "ass", "assortert", "tilbud", "kampanje", "medlem", "norsk", "norske", "norge",
         "pr", "per", "kl", "1", "type", "ny", "original", "std", "standard", "bygg", "multi", "fug", "løsvekt", "vekt", "kg", "l",
-        "rett", "kant", "rk", "tg4", "tg2", "not", "fjær", "sidemalt"
+        "normal", "vanlig", "gran", "justert", "c24", "normalgips", "standardgips", "rett", "kant", "rk", "tg4", "tg2", "not", "fjær", "sidemalt"
     ]
 
     private static var cache: [String: Signature] = [:]
@@ -72,6 +72,10 @@ enum Matcher {
         var sig = Signature(group: Catalog.classify(name), key: t)
         t = Rx.replace(#"\bosb\s?-?\s?3?\s?(plater?|platen)?\b"#, in: t, with: "osb ")
         t = Rx.replace(#"\bgips(plater?|platen)\b"#, in: t, with: "gips ")
+        t = Rx.replace(#"\bk\s?-?\s?virke\b"#, in: t, with: "konstruksjonsvirke")
+        t = Rx.replace(#"\bgn\s?(\d+)\b"#, in: t, with: "gips $1 mm")
+        t = Rx.replace(#"\b(?:standard|normal)gips(?:plater?)?\b"#, in: t, with: "gips ")
+        t = Rx.replace(#"\b(gulvspon|spon)(plater?|platen)\b"#, in: t, with: "$1 ")
         t = Rx.replace(#"\bfirst price\b"#, in: t, with: "firstprice")
         t = Rx.replace(#"\bcoca cola\b"#, in: t, with: "coca")
         t = Rx.replace(#"\bsort\b"#, in: t, with: "svart")
@@ -110,6 +114,10 @@ enum Matcher {
             sig.percent.insert(Int((Double(m[1]) ?? 0) * 10))
             t = t.replacingOccurrences(of: m[0], with: " ")
         }
+        // «12 mm 1220x2440» og «12x1220x2440» er samme mål.
+        if sig.dims.count == 2, sig.dims.allSatisfy({ $0 >= 300 }), let mm = sig.sizes["mm"], mm.count == 1, mm.first! < 80 {
+            sig.dims.insert(mm.first!, at: 0); sig.sizes["mm"] = nil
+        }
         for w in t.split(separator: " ").map(String.init) {
             if generic.contains(w) { continue }
             if brands.contains(w) { sig.brands.insert(w); continue }
@@ -132,6 +140,10 @@ enum Matcher {
         a == b || stem(a) == stem(b) || (min(a.count, b.count) >= 4 && abs(a.count - b.count) <= 3 && (a.hasPrefix(b) || b.hasPrefix(a)))
     }
 
+    /// Plater er samme vare selv om butikkene bruker ulike navn og merker.
+    private static let plates: Set<String> = ["Gipsplater", "OSB-plater", "Sponplater"]
+    private static let anyBrand: Set<String> = plates.union(["Konstruksjonsvirke", "Isolasjon", "Kryssfiner"])
+
     static func compare(_ a: Signature, _ b: Signature) -> Match {
         if a.key == b.key { return .same }
         if let x = a.group, let y = b.group, x != y { return .different }
@@ -140,7 +152,8 @@ enum Matcher {
         // Motstrid i noe som skiller varer
         if !a.percent.isEmpty, !b.percent.isEmpty, a.percent != b.percent { return .different }
         if !a.colors.isEmpty, !b.colors.isEmpty, a.colors.isDisjoint(with: b.colors) { return .different }
-        if !a.brands.isEmpty, !b.brands.isEmpty, a.brands.isDisjoint(with: b.brands) { return .different }
+        let free = a.group.map { anyBrand.contains($0) } ?? false
+        if !free, !a.brands.isEmpty, !b.brands.isEmpty, a.brands.isDisjoint(with: b.brands) { return .different }
         if a.variants != b.variants { return .different }
         if !a.numbers.isEmpty, !b.numbers.isEmpty, a.numbers.isDisjoint(with: b.numbers) { return .different }
         for (k, v) in a.sizes { if let w = b.sizes[k], v.isDisjoint(with: w) { return .different } }
@@ -173,9 +186,10 @@ enum Matcher {
         if hits < small.count { return hits > 0 && a.group != nil && small.count > 1 && hits * 2 >= small.count ? .maybe : .different }
         if a.group == nil && hits == 0 { return .different }
 
+        if let g = a.group, plates.contains(g), rest.count <= 1 { return .same }
         let brandAgrees = !a.brands.isDisjoint(with: b.brands)
         let missingColor = a.colors.isEmpty != b.colors.isEmpty
-        let missingBrand = a.brands.isEmpty != b.brands.isEmpty
+        let missingBrand = !free && a.brands.isEmpty != b.brands.isEmpty
         let missingPercent = a.percent.isEmpty != b.percent.isEmpty
         let evidence = (sizeAgrees ? 1 : 0) + (brandAgrees ? 1 : 0) + (hits > 0 ? 1 : 0)
             + (!a.colors.isDisjoint(with: b.colors) ? 1 : 0) + (a.percent == b.percent && !a.percent.isEmpty ? 1 : 0)
@@ -209,7 +223,7 @@ extension AppData {
             if let ean { products[i].eans.append(ean) }
             return products[i].id
         }
-        let group = Catalog.classify(name, store: store) ?? Catalog.otherGroup
+        let group = Catalog.classify(name, store: store) ?? learnedGroup(name) ?? Catalog.fallback(store)
         let sig = Matcher.signature(name)
         for i in products.indices where products[i].group == group {
             // Har begge strekkode og de er ulike, er det ulike varer i samme butikk – men samme vare kan ha
@@ -231,8 +245,13 @@ extension AppData {
     mutating func link(_ r: inout Receipt) {
         for i in r.lines.indices {
             if r.lines[i].isDeposit || r.lines[i].total < 0 { r.lines[i].productID = nil; continue }
-            if let id = r.lines[i].productID, products.contains(where: { $0.id == id }) { continue }
-            r.lines[i].productID = resolveProduct(name: r.lines[i].name, ean: r.lines[i].ean, store: r.storeType)
+            if !(r.lines[i].productID.map { id in products.contains { $0.id == id } } ?? false) {
+                r.lines[i].productID = resolveProduct(name: r.lines[i].name, ean: r.lines[i].ean, store: r.storeType)
+            }
+            if let g = r.lines[i].group {
+                if var p = product(r.lines[i].productID), p.group != g { p.group = g; teach(p) }
+                r.lines[i].group = nil
+            }
         }
     }
 
@@ -283,7 +302,7 @@ extension AppData {
     func mergeSuggestions(limit: Int = 12) -> [(Product, Product)] {
         var out: [(Product, Product)] = []
         let blocked = Set(notSame)
-        for (_, list) in Dictionary(grouping: products, by: \.group) where list.count > 1 && list.first?.group != Catalog.otherGroup {
+        for (_, list) in Dictionary(grouping: products, by: \.group) where list.count > 1 && !Catalog.looseGroups.contains(list[0].group) {
             for i in 0..<(list.count - 1) {
                 for j in (i + 1)..<list.count where !blocked.contains(ProductPair(list[i].id, list[j].id)) {
                     if Matcher.compare(list[i], list[j]) != .different { out.append((list[i], list[j])) }

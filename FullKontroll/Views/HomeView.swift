@@ -4,30 +4,31 @@ import Charts
 struct HomeView: View {
     @EnvironmentObject var store: Store
     @State private var adding: EntryDraft?
-    @State private var path = NavigationPath()
     @State private var merging = false
 
     var body: some View {
         let s = store.data.summary(now: Date())
-        NavigationStack(path: $path) {
+        NavigationStack(path: store.path(.home)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    ask
                     hero(s)
                     actions
+                    ask
+                    recent
                     upcoming
                     budgets(s)
                     insights
-                    recent
                 }.padding(20)
             }
             .screen().navigationTitle("Hjem").toolbarTitleDisplayMode(.inlineLarge).routes()
             .toolbar { ToolbarItem(placement: .primaryAction) { NavigationLink(value: Route.settings) { Label("Innstillinger", systemImage: "gearshape.fill") } } }
             .sheet(item: $adding) { EntryEditor(draft: $0).environmentObject(store) }
             .sheet(isPresented: $merging) { MergeView().environmentObject(store) }
-            .onAppear { if let r = Demo.route { path.append(r); Demo.route = nil } }
+            .onAppear { if let r = Demo.route { go(r); Demo.route = nil } }
         }
     }
+
+    private func go(_ r: Route) { store.paths[.home, default: NavigationPath()].append(r) }
 
     private var ask: some View {
         Button { store.askOpen = true } label: {
@@ -42,7 +43,7 @@ struct HomeView: View {
                 if let day = s.perDay, let free = s.free { heroFree(s, day: day, free: free) } else { heroSpent(s) }
             }
             .padding(20).padding(.bottom, 10).frame(maxWidth: .infinity, alignment: .leading).foregroundStyle(.white)
-            .background(TornEdge().fill(Color.brandDeep)).clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
+            .background(TornEdge().fill(LinearGradient(colors: [Color.brandLight, Color.brandDeep], startPoint: .topLeading, endPoint: .bottomTrailing))).clipShape(UnevenRoundedRectangle(topLeadingRadius: 22, topTrailingRadius: 22, style: .continuous))
         }.buttonStyle(.plain).accessibilityElement(children: .combine).accessibilityHint("Åpner økonomien")
     }
 
@@ -99,18 +100,18 @@ struct HomeView: View {
         HStack(alignment: .top, spacing: 10) {
             action("Skann", "camera.fill", 0) { store.scan = ScanRequest(source: .camera) }
             action("Uten kvittering", "square.and.pencil", 3) { store.scan = ScanRequest(source: .manual) }
-            action("Inntekt", "plus.circle.fill", 2) { adding = EntryDraft(isIncome: true) }
-            action("Økonomi", "chart.pie.fill", 6) { path.append(Route.economy) }
+            action("Lønn og inntekt", "banknote.fill", 2) { adding = EntryDraft(isIncome: true) }
+            action("Økonomi", "chart.pie.fill", 6) { go(Route.economy) }
         }.dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
     private func action(_ t: String, _ s: String, _ c: Int, _ f: @escaping () -> Void) -> some View {
-        Button(action: f) { VStack(spacing: 7) { Badge(symbol: s, color: .tint(c), size: 54); Text(t).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2) }.frame(maxWidth: .infinity) }.buttonStyle(.plain)
+        Button(action: f) { VStack(spacing: 7) { Badge(symbol: s, color: .tint(c), size: 54, solid: true); Text(t).font(.footnote.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2) }.frame(maxWidth: .infinity) }.buttonStyle(.plain)
     }
 
     @ViewBuilder private var upcoming: some View {
-        let u = store.data.upcoming(days: 14, now: Date()).filter { !$0.isIncome }.prefix(4)
+        let u = store.data.upcoming(days: 14, now: Date()).filter { !$0.isIncome }.prefix(3)
         if !u.isEmpty {
-            Heading("Kommer snart", actionTitle: "Faste poster") { path.append(Route.recurring) }
+            Heading("Kommer snart", actionTitle: "Faste poster") { go(Route.recurring) }
             RowCard(items: Array(u)) { x in UpcomingRow(item: x) }
         }
     }
@@ -118,7 +119,7 @@ struct HomeView: View {
     @ViewBuilder private func budgets(_ s: MonthSummary) -> some View {
         let b = store.data.budgetStatus(in: s.period).prefix(4)
         if !b.isEmpty {
-            Heading("Budsjett", actionTitle: "Endre") { path.append(Route.budget) }
+            Heading("Budsjett", actionTitle: "Endre") { go(Route.budget) }
             VStack(spacing: 16) { ForEach(Array(b)) { BudgetRow(status: $0) } }.card()
         }
     }
@@ -128,13 +129,13 @@ struct HomeView: View {
         if !tips.isEmpty {
             Heading("Verdt å vite")
             RowCard(items: tips) { t in
-                Button { if let r = t.route { path.append(r) } else { merging = true } } label: { ListRow(title: t.title, subtitle: t.text, chevron: true) { Badge(symbol: t.symbol, color: t.color) } }.buttonStyle(.plain)
+                Button { if let r = t.route { go(r) } else { merging = true } } label: { ListRow(title: t.title, subtitle: t.text, chevron: true) { Badge(symbol: t.symbol, color: t.color) } }.buttonStyle(.plain)
             }
         }
     }
 
     @ViewBuilder private var recent: some View {
-        let r = store.data.receipts.sorted { $0.date == $1.date ? $0.created > $1.created : $0.date > $1.date }.prefix(5)
+        let r = store.data.receipts.sorted { $0.date == $1.date ? $0.created > $1.created : $0.date > $1.date }.prefix(3)
         if r.isEmpty {
             Empty(symbol: "viewfinder", title: "Klar for den første kvitteringen", text: "Ta bilde av en du har liggende. Du slipper å skrive noe selv.", button: "Ta bilde") { store.scan = ScanRequest(source: .camera) }.card(0)
         } else { Heading("Siste kjøp") { store.tab = .receipts }; ReceiptRows(receipts: Array(r)) }
@@ -181,7 +182,7 @@ struct Insight: Identifiable {
         }
         let n = d.mergeSuggestions().count
         if n > 0 { out.append(Insight(title: "Er dette samme vare?", text: n == 1 ? "Ett forslag å se på." : "\(n) forslag å se på.", symbol: "arrow.triangle.merge", color: .tint(6), route: nil)) }
-        return Array(out.prefix(4))
+        return Array(out.prefix(3))
     }
 }
 
@@ -215,6 +216,9 @@ struct EntryEditor: View {
             ScrollView {
                 VStack(spacing: 14) {
                     if isNew { Picker("Type", selection: $entry.isIncome) { Text("Utgift").tag(false); Text("Inntekt").tag(true) }.pickerStyle(.segmented).onChange(of: entry.isIncome) { _, i in entry.categoryID = i ? "lonn" : "annet" } }
+                    if isNew && entry.isIncome {
+                        Button { dismiss(); Task { try? await Task.sleep(for: .milliseconds(450)); store.scan = ScanRequest(source: .payslip) } } label: { Label("Les inn en lønnsslipp", systemImage: "doc.viewfinder") }.buttonStyle(PrimaryButton(quiet: true))
+                    }
                     AmountField(title: "Beløp", ore: $amount, big: true).card(20)
                     VStack(spacing: 0) {
                         FieldRow(label: "Navn") { TextField(store.data.category(entry.categoryID).name, text: $entry.title).multilineTextAlignment(.trailing).font(.body.weight(.semibold)) }
@@ -230,7 +234,7 @@ struct EntryEditor: View {
                             Divider().overlay(Color.line)
                             FieldRow(label: "Gjentas") { Picker("Gjentas", selection: $repeats) { Text("Aldri").tag(Interval?.none); ForEach(Interval.allCases) { Text($0.title).tag(Interval?.some($0)) } }.labelsHidden() }
                         }
-                    }.padding(.horizontal, 16).padding(.vertical, 4).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }.padding(.horizontal, 16).padding(.vertical, 4).surface()
                     if !isNew { Button("Slett", role: .destructive) { store.update { $0.entries.removeAll { $0.id == entry.id } }; dismiss() }.frame(minHeight: 44).foregroundStyle(Color.bad) }
                 }.padding(20)
             }.hideKeyboardOnScroll().screen().navigationTitle(isNew ? "Legg til" : "Endre").navigationBarTitleDisplayMode(.inline)

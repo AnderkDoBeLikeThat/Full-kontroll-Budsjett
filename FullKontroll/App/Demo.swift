@@ -36,6 +36,10 @@ enum Demo {
         case "innstillinger": route = .settings
         case "husstand": route = .household; s.household.preview()
         case "husstand-av": route = .household
+        case "omrade": route = .area(.building, nil, nil)
+        case "ukjente": route = .unsorted
+        case "lonn": route = .payslips
+        case "lonnsslipp": s.scan = ScanRequest(source: .payslip, images: [ReceiptArt.image(DemoData.payslip, columns: 56).image])
         case "maneder": route = .months
         case "spor": question = "Hvor mye fugemasse har jeg kjøpt i år?"; s.askOpen = true
         case "leggtil": s.scan = ScanRequest()
@@ -120,6 +124,20 @@ enum DemoData {
     BankAxept                    285,94
     """
 
+    static let payslip = """
+    Nordlys Bygg AS
+    Lønnsslipp for denne måneden
+    Ansatt: Kari Nordmann
+    Utbetalingsdato        \(Fmt.shortDate(Date()))
+
+                         Denne periode     Hittil i år
+    Fastlønn                 45 000,00      540 000,00
+    Overtid                   3 200,00       21 000,00
+    Bruttolønn               48 200,00      561 000,00
+    Skattetrekk             -14 460,00     -168 000,00
+    Netto utbetalt           33 740,00      393 000,00
+    """
+
     static func make() -> AppData {
         let c = Fmt.calendar, now = Date()
         func ago(_ days: Int) -> Date { c.date(bySettingHour: 12, minute: 0, second: 0, of: c.date(byAdding: .day, value: -days, to: now)!)! }
@@ -151,7 +169,7 @@ enum DemoData {
         func pad(_ a: String, _ b: String) -> String { a + String(repeating: " ", count: max(2, 40 - a.count - b.count)) + b }
 
         add(shop("BYGGMAX ALNABRU", [("OSB-3 PLATE 12X1220X2440MM", 8, 249), ("TEC7 FUGEMASSE HVIT 310ML", 4, 159), ("GIPSPLATE 13X1200X2400MM", 14, 119), ("GIPSSKRUER 1000STK", 2, 149)]), cellar, 96)
-        add(shop("OBS BYGG HAUGENSTUA", [("Osb plate 12 mm 1220x2440", 4, 269), ("Tec 7 hvit 310 ml", 6, 179), ("Silikon transparent 300ml", 2, 79), ("Glava isolasjon 98mm", 5, 329)]), cellar, 61)
+        add(shop("OBS BYGG HAUGENSTUA", [("Osb plate 12 mm 1220x2440", 4, 269), ("Tec 7 hvit 310 ml", 6, 179), ("Silikon transparent 300ml", 2, 79), ("Glava isolasjon 98mm", 5, 329), ("Selvbygg sort", 2, 599), ("Tappestykke sort", 2, 149), ("Krympfiks 20mm", 1, 59)]), cellar, 61)
         add(shop("BILTEMA", [("Avløpsrør 110 mm 2 m", 2, 189), ("Avløpsbend 110 mm 45", 3, 49.9), ("Arbeidshansker str 10", 2, 39.9), ("Maskeringstape 38mm", 3, 29.9)]), cellar, 40)
         add(shop("MAXBO SKØYEN", [("LADY PURE COLOR 2,7L HVIT", 2, 799), ("MALERRULL 25CM", 1, 129), ("SPARKELMASSE 5L", 1, 249), ("TEC7 SVART 310ML", 1, 189)]), bed, 12)
         add(shop("CLAS OHLSON", [("LED-PÆRE E27 3PK", 2, 99.9), ("Skjøteledning 3m", 1, 149)]), bed, 9)
@@ -186,6 +204,7 @@ enum DemoData {
             Recurring(title: "Netflix", amount: 15_900, categoryID: "abonnement", start: day(8, 4)),
             Recurring(title: "Bilforsikring", amount: 184_500, categoryID: "transport", interval: .quarter, start: day(5, 4))
         ]
+        for n in 1...3 { d.addPayslip(Entry(title: "Lønn fra Nordlys Bygg AS", amount: 3_640_000 + n * 21_000, isIncome: true, categoryID: "lonn", date: day(12, n), payslip: Payslip(employer: "Nordlys Bygg AS", gross: 5_200_000 + n * 30_000, tax: 1_560_000 + n * 9_000))) }
         d.budgets = ["mat": 550_000, "ute": 80_000, "transport": 150_000, "bolig": 1_200_000]
         d.goals = [Goal(name: "Ny sofa", symbol: "sofa.fill", color: 6, target: 1_800_000, saved: 720_000, deadline: c.date(byAdding: .month, value: 5, to: now)), Goal(name: "Bufferkonto", symbol: "umbrella.fill", color: 2, target: 5_000_000, saved: 3_100_000)]
         let sour = d.products.first { $0.group == "Rømme" }, meat = d.products.first { $0.group == "Kjøttdeig" }
