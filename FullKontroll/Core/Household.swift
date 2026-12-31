@@ -56,7 +56,9 @@ enum Household {
     }
     static func kind(_ name: String) -> Kind? { name.split(separator: "_").first.flatMap { Kind(rawValue: String($0)) } }
 
-    static func split(_ d: AppData) -> Records {
+    static func split(_ d: AppData) -> Records { records(d.sharedOnly) }
+
+    private static func records(_ d: AppData) -> Records {
         let e = encoder()
         var out: Records = [:]
         func put<T: Encodable>(_ k: Kind, _ id: String, _ v: T) { if let raw = try? e.encode(v) { out[name(k, id)] = raw } }
@@ -89,10 +91,16 @@ enum Household {
         }
         switch kind {
         case .project: return put(\.projects) { $0.id.uuidString }
-        case .receipt: return put(\.receipts) { $0.id.uuidString }
+        case .receipt:
+            let old = d.receipts.first { Self.name(.receipt, $0.id.uuidString) == name }
+            guard put(\.receipts, { $0.id.uuidString }) else { return false }
+            d.keepPrivate(old, name)
         case .product: return put(\.products) { $0.id.uuidString }
         case .category: return put(\.categories) { $0.id }
-        case .entry: return put(\.entries) { $0.id.uuidString }
+        case .entry:
+            guard put(\.entries, { $0.id.uuidString }) else { return false }
+            let hidden = d.privateProjects
+            if !hidden.isEmpty, let i = d.entries.firstIndex(where: { Self.name(.entry, $0.id.uuidString) == name }), let p = d.entries[i].projectID, hidden.contains(p) { d.entries[i].projectID = nil }
         case .recurring: return put(\.recurring) { $0.id.uuidString }
         case .goal: return put(\.goals) { $0.id.uuidString }
         case .shopping: return put(\.shopping) { $0.id.uuidString }
@@ -199,9 +207,11 @@ enum Household {
     @discardableResult
     static func receive(_ remote: [String: Data?], into d: inout AppData, base: inout Records) -> Set<String> {
         guard !remote.isEmpty else { return [] }
-        let local = split(d)
+        let local = split(d), hidden = d.privateNames
         var unread: Set<String> = []
         for (name, raw) in remote {
+            // Det du har gjort privat, forblir ditt. Ligger det fortsatt i iCloud, blir det fjernet derfra.
+            if hidden.contains(name) { base[name] = raw; continue }
             let merged = merge(name, base: base[name], local: local[name], remote: raw)
             if merged != local[name], !set(name, merged, in: &d) { unread.insert(name); continue }
             base[name] = raw
@@ -217,11 +227,26 @@ enum Household {
         var out = household
         out.settings = mine.settings
         out.settings.monthStart = household.settings.monthStart
-        guard bringMine else { out.heal(); return out }
+        // Private prosjekter blir alltid med, og er fortsatt bare dine.
+        let hidden = mine.privateProjects
+        out.projects.removeAll { hidden.contains($0.id) }
+        let secret = Set(mine.receipts.filter { hidden.contains($0.projectID) }.map(\.id)), own = Set(mine.entries.filter { $0.projectID.map(hidden.contains) ?? false }.map(\.id))
+        out.receipts.removeAll { secret.contains($0.id) }; out.entries.removeAll { own.contains($0.id) }
+        var mine = mine
+        if !bringMine {
+            guard !hidden.isEmpty else { out.heal(); return out }
+            mine.projects.removeAll { !hidden.contains($0.id) }; mine.receipts.removeAll { !secret.contains($0.id) }; mine.entries.removeAll { !own.contains($0.id) }
+            for i in mine.receipts.indices { for j in mine.receipts[i].lines.indices { if let p = mine.receipts[i].lines[j].projectID, !hidden.contains(p) { mine.receipts[i].lines[j].projectID = nil } } }
+            let used = Set(mine.receipts.flatMap(\.lines).compactMap(\.productID))
+            mine.products.removeAll { !used.contains($0.id) }; mine.notSame.removeAll { !used.contains($0.a) || !used.contains($0.b) }
+            mine.recurring = []; mine.budgets = [:]; mine.goals = []; mine.shopping = []; mine.customGroups = []
+            let cats = Set(mine.receipts.map(\.categoryID) + mine.entries.map(\.categoryID)); mine.categories.removeAll { !cats.contains($0.id) }
+        }
         func same(_ a: String, _ b: String) -> Bool { TextTools.normalize(a) == TextTools.normalize(b) }
 
         var projects: [UUID: UUID] = [:]
         for p in mine.projects {
+            if hidden.contains(p.id) { out.projects.append(p); continue }
             if let id = mine.everydayProjectID, p.id == id, let e = household.everydayProjectID { projects[p.id] = e }
             else if let o = household.projects.first(where: { $0.id == p.id || same($0.name, p.name) }) { projects[p.id] = o.id }
             else { out.projects.append(p) }
@@ -232,7 +257,7 @@ enum Household {
         }
         out.products += mine.products.filter { p in !out.products.contains { $0.id == p.id } }
         out.notSame += mine.notSame.filter { !out.notSame.contains($0) }
-        for var r in mine.receipts where !out.receipts.contains(where: { $0.id == r.id }) && out.duplicate(of: r) == nil {
+        for var r in mine.receipts where !out.receipts.contains(where: { $0.id == r.id }) && (secret.contains(r.id) || out.duplicate(of: r) == nil) {
             r.projectID = projects[r.projectID] ?? r.projectID
             r.categoryID = categories[r.categoryID] ?? r.categoryID
             for i in r.lines.indices { if let p = r.lines[i].projectID { r.lines[i].projectID = projects[p] ?? p } }
@@ -281,12 +306,13 @@ extension AppData {
     /// Retter opp sammenhenger etter fletting. Gir samme svar på alle telefoner som har samme data.
     mutating func heal() {
         // Finnes ikke et prosjekt lenger, havner tingene i det daglige.
-        if projects.isEmpty {
-            projects = [Project(id: Household.stableID("prosjekt-dagligdags"), name: "Dagligdags", symbol: "cart.fill", color: 0, created: Date(timeIntervalSinceReferenceDate: 0))]
+        // Det daglige er alltid felles.
+        if projects.allSatisfy({ $0.isPrivate == true }) {
+            projects += [Project(id: Household.stableID("prosjekt-dagligdags"), name: "Dagligdags", symbol: "cart.fill", color: 0, created: Date(timeIntervalSinceReferenceDate: 0))]
         }
-        let known = Set(projects.map(\.id))
-        if everydayProjectID.map({ !known.contains($0) }) ?? true {
-            everydayProjectID = projects.min { ($0.created, $0.id.uuidString) < ($1.created, $1.id.uuidString) }?.id
+        let known = Set(projects.map(\.id)), open = known.subtracting(privateProjects)
+        if everydayProjectID.map({ !open.contains($0) }) ?? true {
+            everydayProjectID = projects.filter { $0.isPrivate != true }.min { ($0.created, $0.id.uuidString) < ($1.created, $1.id.uuidString) }?.id
         }
         let everyday = everydayProjectID!
         for i in receipts.indices {
@@ -311,5 +337,71 @@ extension AppData {
             var r = receipts[i]; link(&r); receipts[i] = r
         }
         for i in shopping.indices { if let p = shopping[i].productID, !ids.contains(p) { shopping[i].productID = nil } }
+    }
+}
+
+// MARK: - Privat eller felles
+
+extension AppData {
+    var privateProjects: Set<UUID> { Set(projects.filter { $0.isPrivate == true }.map(\.id)) }
+
+    func isPrivate(_ project: UUID?) -> Bool { projects.contains { $0.id == project && $0.isPrivate == true } }
+
+    /// Dataene slik de andre i husstanden ser dem. Alt som sendes, går gjennom her.
+    var sharedOnly: AppData {
+        let hidden = privateProjects
+        guard !hidden.isEmpty else { return self }
+        var d = self
+        d.projects.removeAll { $0.isPrivate == true }
+        d.receipts.removeAll { hidden.contains($0.projectID) }
+        d.entries.removeAll { $0.projectID.map(hidden.contains) ?? false }
+        // En vare på en felles kvittering kan ligge i et privat prosjekt. De andre ser varen, men ikke prosjektet.
+        for i in d.receipts.indices { for j in d.receipts[i].lines.indices { if let p = d.receipts[i].lines[j].projectID, hidden.contains(p) { d.receipts[i].lines[j].projectID = nil } } }
+        func used(_ a: AppData) -> Set<UUID> { Set(a.receipts.flatMap(\.lines).compactMap(\.productID)).union(a.shopping.compactMap(\.productID)) }
+        // Varer du bare har kjøpt til private prosjekter, nevnes ikke.
+        let secret = used(self).subtracting(used(d))
+        d.products.removeAll { secret.contains($0.id) }
+        d.notSame.removeAll { secret.contains($0.a) || secret.contains($0.b) }
+        return d
+    }
+
+    /// Navnene på prosjekter, kvitteringer og utgifter som er private her.
+    var privateNames: Set<String> {
+        let hidden = privateProjects
+        guard !hidden.isEmpty else { return [] }
+        return Set(hidden.map { Household.name(.project, $0.uuidString) }
+            + receipts.filter { hidden.contains($0.projectID) }.map { Household.name(.receipt, $0.id.uuidString) }
+            + entries.filter { $0.projectID.map(hidden.contains) ?? false }.map { Household.name(.entry, $0.id.uuidString) })
+    }
+
+    /// En felles kvittering er oppdatert av noen andre. Varer du har lagt i et privat prosjekt, blir liggende der.
+    fileprivate mutating func keepPrivate(_ old: Receipt?, _ name: String) {
+        let hidden = privateProjects
+        guard !hidden.isEmpty, let i = receipts.firstIndex(where: { Household.name(.receipt, $0.id.uuidString) == name }) else { return }
+        // Lagt i et prosjekt som nettopp ble privat her: den som la den inn, skal ikke miste den.
+        if hidden.contains(receipts[i].projectID) { receipts[i].projectID = projects.first { $0.id == everydayProjectID && $0.isPrivate != true }?.id ?? projects.first { $0.isPrivate != true }?.id ?? receipts[i].projectID }
+        for j in receipts[i].lines.indices {
+            let mine = old?.lines.first { $0.id == receipts[i].lines[j].id }?.projectID
+            if let mine, hidden.contains(mine), receipts[i].lines[j].projectID == nil { receipts[i].lines[j].projectID = mine }
+            else if let p = receipts[i].lines[j].projectID, hidden.contains(p) { receipts[i].lines[j].projectID = nil }
+        }
+    }
+
+    /// Hvem andre som har lagt inn noe i prosjektet. Da kan det ikke gjøres privat, for de ville mistet det.
+    func others(in project: UUID) -> [String] {
+        let by = receipts.filter { $0.projectID == project }.compactMap(\.by) + entries.filter { $0.projectID == project }.compactMap(\.by)
+        return Set(by).subtracting([settings.myName].compactMap { $0 }).sorted()
+    }
+
+    /// Sletter en kvittering. Varer som bare var private, glemmes helt.
+    mutating func delete(receipt id: UUID) {
+        guard let r = receipts.first(where: { $0.id == id }) else { return }
+        let secret = isPrivate(r.projectID)
+        receipts.removeAll { $0.id == id }
+        if secret {
+            let left = Set(receipts.flatMap(\.lines).compactMap(\.productID)).union(shopping.compactMap(\.productID)), gone = Set(r.lines.compactMap(\.productID)).subtracting(left)
+            products.removeAll { gone.contains($0.id) }
+        }
+        removeUnusedProducts()
     }
 }

@@ -72,7 +72,7 @@ struct ItemsView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Picker("Prosjekt", selection: $project) { Text("Alle prosjekter").tag(UUID?.none); ForEach(store.data.projects) { Text($0.name).tag(UUID?.some($0.id)) } }
+                        Picker("Prosjekt", selection: $project) { Text("Alle prosjekter").tag(UUID?.none); ForEach(store.data.projects) { Text($0.label).tag(UUID?.some($0.id)) } }
                     } label: { Label(store.data.project(project)?.name ?? "Alle prosjekter", systemImage: project == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
                 }
             }

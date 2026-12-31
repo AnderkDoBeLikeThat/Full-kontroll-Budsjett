@@ -86,7 +86,7 @@ struct ReceiptDetail: View {
 
     private func picture(_ r: Receipt, _ images: [UIImage]) -> some View {
         let p = min(page, images.count - 1)
-        let line = r.lines.first { $0.id == selected }
+        let line = ReceiptLine.grouped(r.lines).map(\.line).first { $0.id == selected }
         return ZoomImage(image: images[p], focus: line?.page == p ? line?.box : nil).background(Color.raised).clipped()
             .overlay(alignment: .bottomTrailing) {
                 Button { fullImage = true } label: { Image(systemName: "arrow.up.left.and.arrow.down.right").font(.subheadline.weight(.bold)).frame(width: 40, height: 40).background(Color.card, in: Circle()) }.padding(10).accessibilityLabel("Vis bildet i full skjerm")
@@ -122,7 +122,7 @@ struct ReceiptDetail: View {
                 }
                 if r.kind == .invoice { InvoiceBox(receipt: r) }
                 if narrow { compact(r) } else {
-                    LineList(lines: r.lines, type: r.storeType, selected: selected) { l in
+                    LineList(lines: r.lines, type: r.storeType, selected: selected, grouped: true) { l in
                         withAnimation(.snappy) { selected = selected == l.id ? nil : l.id; if selected != nil { page = l.page } }
                     }
                 }
@@ -137,15 +137,16 @@ struct ReceiptDetail: View {
 
     /// Smal liste for side ved side.
     private func compact(_ r: Receipt) -> some View {
-        VStack(spacing: 0) {
-            ForEach(r.lines) { l in
+        let shown = ReceiptLine.grouped(r.lines).map(\.line)
+        return VStack(spacing: 0) {
+            ForEach(shown) { l in
                 Button { withAnimation(.snappy) { selected = selected == l.id ? nil : l.id; if selected != nil { page = l.page } } } label: {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(l.name).font(.subheadline.weight(.semibold)).multilineTextAlignment(.leading)
                         HStack { Text(Fmt.qty(l.quantity, l.unit)).foregroundStyle(Color.soft); Spacer(); Text(l.hasPrice ? Fmt.kr(l.total) : "Ukjent").fontWeight(.semibold) }.font(.footnote).monospacedDigit()
                     }.padding(10).frame(maxWidth: .infinity, alignment: .leading).background(selected == l.id ? Color.brand.opacity(0.14) : .clear).contentShape(Rectangle())
                 }.buttonStyle(.plain)
-                if l.id != r.lines.last?.id { Divider().overlay(Color.line) }
+                if l.id != shown.last?.id { Divider().overlay(Color.line) }
             }
         }.background(Color.card, in: RoundedRectangle(cornerRadius: 14)).clipShape(RoundedRectangle(cornerRadius: 14))
     }

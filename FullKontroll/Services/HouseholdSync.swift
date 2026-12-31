@@ -113,7 +113,8 @@ final class HouseholdSync: ObservableObject, CKSyncEngineDelegate {
         let changed = Household.changes(Household.split(store.data), since: saved.base)
         // Ekstra sperre: nesten alle kvitteringer borte på én gang er en feil, ikke et ønske.
         let receipts = saved.base.keys.filter { $0.hasPrefix("receipt_") }.count
-        let gone = changed.filter { $0.key.hasPrefix("receipt_") && $0.value == nil }.count
+        let hidden = store.data.privateNames
+        let gone = changed.filter { $0.key.hasPrefix("receipt_") && $0.value == nil && !hidden.contains($0.key) }.count
         if gone > 20, gone * 2 > receipts {
             self.saved?.base = [:]; self.saved?.engine = nil; persist()
             startEngine(); Task { try? await self.engine?.fetchChanges() }
@@ -123,7 +124,7 @@ final class HouseholdSync: ObservableObject, CKSyncEngineDelegate {
             let id = CKRecord.ID(recordName: name, zoneID: zoneID)
             return raw == nil ? .deleteRecord(id) : .saveRecord(id)
         }
-        let used = Set(store.data.imageNames)
+        let used = Set(store.data.sharedOnly.imageNames)
         for p in used.subtracting(saved.images) where FileManager.default.fileExists(atPath: Storage.imageURL(p).path) { out.append(.saveRecord(CKRecord.ID(recordName: Self.imagePrefix + p, zoneID: zoneID))) }
         for p in saved.images.subtracting(used) { out.append(.deleteRecord(CKRecord.ID(recordName: Self.imagePrefix + p, zoneID: zoneID))) }
         if !out.isEmpty { engine.state.add(pendingRecordZoneChanges: out) }
@@ -160,8 +161,9 @@ final class HouseholdSync: ObservableObject, CKSyncEngineDelegate {
         let pending = Array(syncEngine.state.pendingRecordZoneChanges.filter { scope.contains($0) }.prefix(80))
         guard !pending.isEmpty, let store else { return nil }
         let local = Household.split(store.data)
+        let pictures = Set(store.data.sharedOnly.imageNames.map { Self.imagePrefix + $0 })
         var records: [CKRecord.ID: CKRecord] = [:], gone: [CKSyncEngine.PendingRecordZoneChange] = []
-        for case .saveRecord(let id) in pending { if let r = record(id, local) { records[id] = r } else { gone.append(.saveRecord(id)) } }
+        for case .saveRecord(let id) in pending { if !id.recordName.hasPrefix(Self.imagePrefix) || pictures.contains(id.recordName), let r = record(id, local) { records[id] = r } else { gone.append(.saveRecord(id)) } }
         syncEngine.state.remove(pendingRecordZoneChanges: gone)
         let ready = records
         return await CKSyncEngine.RecordZoneChangeBatch(pendingChanges: pending.filter { !gone.contains($0) }) { ready[$0] }

@@ -67,6 +67,12 @@ extension AppData {
         if version < 2 { improveNames() }
         guard version < 3 else { return }
         version = 3
+        // «Rosenkæl» er «Rosenkål».
+        for i in products.indices where !products[i].edited { products[i].name = Spelling.fix(products[i].name) }
+        for i in receipts.indices {
+            if receipts[i].kind == .receipt { receipts[i].text = Spelling.fix(receipts[i].text) }
+            for j in receipts[i].lines.indices where !receipts[i].lines[j].raw.isEmpty { receipts[i].lines[j].name = Spelling.fix(receipts[i].lines[j].name) }
+        }
         // Beløp som havnet på feil vare, og flere kjente varer.
         for i in receipts.indices where receipts[i].kind == .receipt && !receipts[i].text.isEmpty { var r = receipts[i]; if Self.rebuild(&r) { link(&r); receipts[i] = r } }
         var types: [UUID: StoreType] = [:]

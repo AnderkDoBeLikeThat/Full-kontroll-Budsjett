@@ -34,7 +34,10 @@ struct ProjectTile: View {
     var body: some View {
         let spent = store.data.spent(project: project.id)
         VStack(alignment: .leading, spacing: 10) {
-            Badge(symbol: project.symbol, color: .tint(project.color), size: 44, solid: true)
+            HStack(alignment: .top) {
+                Badge(symbol: project.symbol, color: .tint(project.color), size: 44, solid: true); Spacer(minLength: 0)
+                if project.isPrivate == true { Image(systemName: "lock.fill").font(.footnote.weight(.bold)).foregroundStyle(Color.soft).frame(width: 28, height: 28).background(Color.raised, in: Circle()).accessibilityLabel("Privat") }
+            }
             Text(project.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
             VStack(alignment: .leading, spacing: 6) {
                 Text(Fmt.kr(spent, exact: false)).figure(20)
@@ -82,7 +85,7 @@ struct ProjectDetail: View {
         .screen().navigationBarTitleDisplayMode(.inline)
         .overlay { if working { ProgressView("Lager rapporten …").padding(24).surface() } }
         .toolbar { ToolbarItem(placement: .primaryAction) { Menu {
-            Button { editing = true } label: { Label("Endre navn og ikon", systemImage: "pencil") }
+            Button { editing = true } label: { Label("Endre prosjektet", systemImage: "pencil") }
             Button { budgeting = true } label: { Label("Budsjett", systemImage: "gauge.with.needle.fill") }
             Button { report(true) } label: { Label("Rapport med bilder (PDF)", systemImage: "doc.richtext") }
             Button { report(false) } label: { Label("Rapport uten bilder (PDF)", systemImage: "doc.text") }
@@ -97,13 +100,16 @@ struct ProjectDetail: View {
         .sheet(item: $share) { ShareSheet(url: $0.url) }
         .confirmationDialog("Slette prosjektet?", isPresented: $confirm, titleVisibility: .visible) {
             Button("Slett prosjektet", role: .destructive) { dismiss(); remove() }
-        } message: { Text("Kvitteringene slettes ikke. De flyttes til «\(store.data.project(store.everyday)?.name ?? "Dagligdags")».") }
+        } message: { Text("Kvitteringene slettes ikke. De flyttes til «\(store.data.project(store.everyday)?.name ?? "Dagligdags")»\(store.data.isPrivate(id) && store.household.isOn ? ", og blir synlige for husstanden" : "").") }
     }
 
     private func head(_ p: Project) -> some View {
         let spent = store.data.spent(project: id)
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) { Badge(symbol: p.symbol, color: .tint(p.color), size: 50, solid: true); Text(p.name).font(.title2.weight(.bold)) }
+            HStack(spacing: 12) { Badge(symbol: p.symbol, color: .tint(p.color), size: 50, solid: true); VStack(alignment: .leading, spacing: 2) {
+                Text(p.name).font(.title2.weight(.bold))
+                if p.isPrivate == true { Label("Privat", systemImage: "lock.fill").font(.subheadline).foregroundStyle(Color.soft) } else if store.household.isOn { Label("Felles", systemImage: "person.2.fill").font(.subheadline).foregroundStyle(Color.soft) }
+            } }
             Text(Fmt.kr(spent)).figure(34)
             if let b = p.budget, b > 0 {
                 Meter(value: Double(spent) / Double(b), color: .tint(p.color))
@@ -179,6 +185,7 @@ struct ProjectEditor: View {
                     TextField("Navn på prosjektet", text: $project.name).font(.title3.weight(.semibold)).card()
                     if isNew && project.name.isEmpty { Flow { ForEach(ideas, id: \.0) { i in Button { project.name = i.0; project.symbol = i.1; project.color = i.2 } label: { Chip(text: i.0, symbol: i.1) }.buttonStyle(.plain) } } }
                     FieldRow(label: "Budsjett (valgfritt)") { AmountField(title: "Budsjett", ore: $project.budget) }.padding(.horizontal, 16).surface()
+                    SharingChoice(isPrivate: Binding(get: { project.isPrivate == true }, set: { project.isPrivate = $0 ? true : nil }), blocked: isNew ? nil : store.whyNotPrivate(project.id))
                     TextField("Notat (valgfritt)", text: $project.note, axis: .vertical).lineLimit(1...4).card()
                     SymbolColorPicker(symbol: $project.symbol, color: $project.color).card()
                 }.padding(20)
@@ -191,5 +198,46 @@ struct ProjectEditor: View {
                     }.disabled(project.name.trimmingCharacters(in: .whitespaces).isEmpty) }
                 }
         }
+    }
+}
+
+/// Valget mellom felles og privat for ett prosjekt.
+struct SharingChoice: View {
+    @Binding var isPrivate: Bool
+    var blocked: String?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Hvem kan se prosjektet?").font(.headline)
+            Picker("Hvem kan se prosjektet?", selection: $isPrivate) { Label("Felles", systemImage: "person.2.fill").tag(false); Label("Privat", systemImage: "lock.fill").tag(true) }.pickerStyle(.segmented).disabled(blocked != nil && !isPrivate)
+            Text(blocked != nil && !isPrivate ? blocked! : isPrivate ? "Bare du ser prosjektet og det som ligger i det. Det lagres bare på denne telefonen." : "Alle i husstanden ser prosjektet og kvitteringene i det.").font(.footnote).foregroundStyle(Color.soft)
+        }.frame(maxWidth: .infinity, alignment: .leading).card()
+    }
+}
+
+/// Alle prosjektene med en bryter for felles eller privat.
+struct SharingList: View {
+    @EnvironmentObject var store: Store
+    @State private var asking: Project?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Heading("Hva skal være felles?")
+            RowCard(items: store.activeProjects) { p in
+                let fixed = p.id == store.data.everydayProjectID
+                Toggle(isOn: Binding(get: { p.isPrivate != true }, set: { on in
+                    if on { store.setPrivate(p.id, false) }
+                    else if store.whyNotPrivate(p.id) == nil, store.household.isOn { asking = p }
+                    else { store.setPrivate(p.id, true) }
+                })) {
+                    HStack(spacing: 12) {
+                        Badge(symbol: p.symbol, color: .tint(p.color), size: 38)
+                        VStack(alignment: .leading, spacing: 2) { Text(p.name).font(.headline); Text(fixed ? "Alltid felles" : p.isPrivate == true ? "Privat, bare du ser det" : "Felles").font(.subheadline).foregroundStyle(Color.soft) }
+                    }
+                }.tint(.brand).disabled(fixed).frame(minHeight: 48)
+            }
+            Text("Kvitteringer følger prosjektet de ligger i. Private prosjekter lagres bare på denne telefonen.").font(.footnote).foregroundStyle(Color.soft)
+        }
+        .confirmationDialog("Gjøre «\(asking?.name ?? "")» privat?", isPresented: Binding(get: { asking != nil }, set: { if !$0 { asking = nil } }), titleVisibility: .visible, presenting: asking) { p in
+            Button("Gjør privat") { store.setPrivate(p.id, true) }
+        } message: { _ in Text("Prosjektet og kvitteringene i det forsvinner fra telefonene til de andre. Du beholder alt.") }
     }
 }

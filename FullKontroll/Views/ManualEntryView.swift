@@ -45,7 +45,7 @@ struct ManualEntryView: View {
                     Divider().overlay(Color.line)
                     FieldRow(label: "Dato") { DatePicker("Dato", selection: $receipt.date, displayedComponents: .date).labelsHidden() }
                     Divider().overlay(Color.line)
-                    FieldRow(label: "Prosjekt") { Picker("Prosjekt", selection: $receipt.projectID) { ForEach(store.activeProjects) { Text($0.name).tag($0.id) } }.labelsHidden() }
+                    FieldRow(label: "Prosjekt") { Picker("Prosjekt", selection: $receipt.projectID) { ForEach(store.activeProjects) { Text($0.label).tag($0.id) } }.labelsHidden() }
                     Divider().overlay(Color.line)
                     FieldRow(label: "Kategori") { Picker("Kategori", selection: $receipt.categoryID) { ForEach(store.data.categories.filter { !$0.isIncome }) { Text($0.name).tag($0.id) } }.labelsHidden() }
                 }.padding(.horizontal, 16).padding(.vertical, 4).surface()

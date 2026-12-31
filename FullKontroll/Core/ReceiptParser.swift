@@ -113,7 +113,7 @@ enum ReceiptParser {
         var out: [TextRow] = []
         for page in Set(fragments.map(\.page)).sorted() {
             let frags = fragments.filter { $0.page == page }.map { f -> TextFragment in
-                var g = f; g.text = denoise(fixDigits(TextTools.clean(f.text))); return g
+                var g = f; g.text = Spelling.fix(denoise(fixDigits(TextTools.clean(f.text)))); return g
             }.filter { !$0.text.isEmpty }
             guard !frags.isEmpty else { continue }
             let slopes = frags.filter { $0.box.w > 0.15 }.map(\.slope).sorted()
@@ -182,6 +182,9 @@ enum ReceiptParser {
         t = Rx.replace(#"^(\d{1,3})\s?(?!"# + unitWords + #"\b)\p{L}{2,3}\s+(x|à)\s+(?=\d+[,.]\d{2})"#, in: t, with: "$1 stk $2 ")
         t = Rx.replace(#"\b("# + unitWords + #") [aá] (?=\d)"#, in: t, with: "$1 à ")
         t = Rx.replace(#"(?<=\d)\s+x\s*[.,:;]+\s*(?=\d)"#, in: t, with: " x ")
+        // «2 stk (29,90)», «2 stk pr 29,90», «2 @ 29,90», «2 stk = 59,80»
+        t = Rx.replace(#"^(\d{1,3})\s?(?:"# + unitWords + #"\b\.?\s*(?:\(|-|@|pr\.?\s|per\s)|@)\s*(?:kr\.?\s*)?(\d+[,.]\d{2})\)?$"#, in: t, with: "$1 stk x $2")
+        t = Rx.replace(#"^(\d{1,3}\s?"# + unitWords + #"\b\.?)\s*=\s*(?=\d+[,.]\d{2}$)"#, in: t, with: "$1 ")
         t = Rx.replace(#"(?<=\p{L})\*+$"#, in: t, with: "")
         t = Rx.replace(#"(?<=[\d\p{L}%])[\s.,:;|!]+$"#, in: t, with: "")
         t = Rx.replace(#"\s+"#, in: t, with: " ").trimmingCharacters(in: .whitespaces)
@@ -228,7 +231,7 @@ enum ReceiptParser {
             var frags: [TextFragment] = []
             for part in Rx.all(#"\S+(?: \S+)*"#, in: l) {
                 let at = l.range(of: part[0]).map { l.distance(from: l.startIndex, to: $0.lowerBound) } ?? 0
-                frags.append(TextFragment(text: denoise(fixDigits(TextTools.clean(part[0]))),
+                frags.append(TextFragment(text: Spelling.fix(denoise(fixDigits(TextTools.clean(part[0])))),
                                           box: Box(x: Double(at) / total, y: Double(i) / Double(lines.count),
                                                    w: Double(part[0].count) / total, h: 0.8 / Double(lines.count))))
             }
@@ -259,7 +262,7 @@ enum ReceiptParser {
             out.lines = lines
             out.total = findTotal(rows, lineSum: out.lineSum, from: end)
             repair(&out)
-            out.unclear = unclearQuantities(rows, lines: out.lines, end: end)
+            out.unclear = unclearQuantities(rows, lines: out.lines, end: end, store: out.storeType)
             // Antall × pris blir noe annet enn beløpet, og summen beviser det heller ikke: spør.
             if !out.exact { for l in out.lines { if let e = checks[l.id], !agrees(l, e) { out.unclear.insert(l.id) } } }
             out.priceless = priceless(rows, lines: out.lines, end: end)
@@ -360,6 +363,11 @@ enum ReceiptParser {
                 it.quantity = q; s = String(s.dropFirst(m[0].count))
             }
         }
+        // «POTET 2STK 59,80», «2 POTET 59,80», «POTET X2 59,80»: kan også være pakningen. Prisen avgjør, for 59,80 er 2 x 29,90.
+        if it.quantity == nil, !invoice, let t = it.total,
+           let m = Rx.first(#"\s(\d{1,2})\s?(?:stk|st)\.?\s*$"#, in: s) ?? Rx.first(#"\sx\s?(\d{1,2})\s*$"#, in: s) ?? Rx.first(#"^\s*(\d{1,2})\s+(?=[a-zæøå]{3})"#, in: s), let q = Double(m[1]), likelyCounts(t).contains(q) {
+            it.quantity = q; s = s.replacingOccurrences(of: m[0], with: " ")
+        }
         it.name = Rx.replace(#"\s+"#, in: s, with: " ").trimmingCharacters(in: CharacterSet(charactersIn: " *-.,:;#=|"))
         return it
     }
@@ -419,6 +427,8 @@ enum ReceiptParser {
         var loose: (quantity: Double?, unit: String?, price: Ore?) = (nil, nil, nil)
         /// Varer der det er usikkert om beløpet gjelder én eller alle. Summen avgjør.
         var unsure: Set<UUID> = []
+        /// «POTET 2 x 59,80»: beløpet kan være summen og ikke stykkprisen.
+        var maybeSum: [(id: UUID, sum: Ore)] = []
         var positiveDiscounts: [(line: Int, amount: Ore)] = []
         var end = rows.count
 
@@ -528,6 +538,7 @@ enum ReceiptParser {
                     detailed = it.quantity != nil
                 } else if let q = it.quantity, let p = it.price {
                     add(it, name: it.name, ean: it.ean, total: Int((q * Double(p)).rounded()), row: row)
+                    if let id = lines.last?.id { maybeSum.append((id, p)) }
                 } else {
                     pending = (it.name, it.ean, row); seen.append(pending!); loose = (nil, nil, nil)
                 }
@@ -551,6 +562,9 @@ enum ReceiptParser {
                 // Enhetspris på raden over, mengde og sum her: «GIPSPLATE 119,00 / 8 STK 952,00»
                 lines[last].quantity = q; lines[last].unit = canonicalUnit(m[2]) ?? "stk"; lines[last].total = max(t, lines[last].total); detailed = true
                 if let b = lines[last].box, lines[last].page == row.page { lines[last].box = b.union(row.box) }
+            } else if let last = lines.indices.last, it.price == nil, !detailed, let m = bare, let q = Double(m[1]), q > 1, amount(m[3]) == lines[last].total + lines[last].discount {
+                // «2 stk 59,80» under en vare til 59,80. Summen avgjør om det er prisen for én eller alle.
+                lines[last].quantity = q; lines[last].unit = canonicalUnit(m[2]) ?? "stk"; unsure.insert(lines[last].id); detailed = true; grow(last, row)
             } else if let last = lines.indices.last {
                 if let q = it.quantity, let p = it.price, !detailed {
                     let sum = q * Double(p)
@@ -581,6 +595,11 @@ enum ReceiptParser {
                 for d in positiveDiscounts { lines[d.line].total += d.amount; lines[d.line].discount -= d.amount }
             }
         }
+        for m in maybeSum where end < rows.count {
+            guard let i = lines.firstIndex(where: { $0.id == m.id }), let target = findTotal(rows, lineSum: 0, from: end) else { continue }
+            let sum = lines.reduce(0) { $0 + $1.total }
+            if abs(sum - target) > 50, abs(sum - lines[i].total + m.sum - target) <= 50 { lines[i].total = m.sum; checks[m.id] = nil }
+        }
         // Gjelder «149,00» én eller alle? Bare ett av svarene gir summen på kvitteringen.
         let open = lines.indices.filter { unsure.contains(lines[$0].id) }
         if !open.isEmpty, end < rows.count, let target = findTotal(rows, lineSum: 0, from: end) {
@@ -595,7 +614,7 @@ enum ReceiptParser {
     }
 
     /// Rader som ligner «5 stk x 32,90», men som ikke lot seg lese. Da er antallet på varen over usikkert.
-    private static func unclearQuantities(_ rows: [TextRow], lines: [ReceiptLine], end: Int) -> Set<UUID> {
+    private static func unclearQuantities(_ rows: [TextRow], lines: [ReceiptLine], end: Int, store: StoreType) -> Set<UUID> {
         var out: Set<UUID> = []
         for (i, r) in rows.enumerated() where i < end {
             guard Rx.test(#"^\W*\d{1,3}\W*\p{L}{0,4}\W*[xàáa@*]\W*\d"#, r.text) || Rx.test(#"\bstk\b\W*\S?\W*\d"#, r.text) else { continue }
@@ -604,9 +623,11 @@ enum ReceiptParser {
             if let above = lines.last(where: { l in l.page == r.page && (l.box?.midY ?? 1) < b.midY }) { out.insert(above.id) }
         }
         // Raden med antall kan være helt borte. Det merkes bare på kvitteringer der andre varer har slike rader.
-        guard lines.contains(where: { $0.quantity > 1 }) else { return out }
+        // I dagligvarebutikken er 59,80 nesten alltid to av noe, også når det er den eneste.
+        guard store == .dagligvare || lines.contains(where: { $0.quantity > 1 }) else { return out }
         let single = lines.filter { $0.quantity == 1 && $0.unit == "stk" && !$0.isDeposit && $0.total > 0 }
         for l in single where l.discount == 0 && !likelyCounts(l.total).isEmpty { out.insert(l.id) }
+        guard lines.contains(where: { $0.quantity > 1 }) else { return out }
         let steps = rows.prefix(end).indices.dropFirst().filter { rows[$0].page == rows[$0 - 1].page }.map { ($0, rows[$0].box.midY - rows[$0 - 1].box.midY) }
         if steps.count >= 4 {
             let normal = steps.map(\.1).sorted()[steps.count / 2]

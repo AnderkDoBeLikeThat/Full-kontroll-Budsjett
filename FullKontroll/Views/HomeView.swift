@@ -235,7 +235,7 @@ struct EntryEditor: View {
                         FieldRow(label: "Kategori") { Picker("Kategori", selection: $entry.categoryID) { ForEach(store.data.categories.filter { $0.isIncome == entry.isIncome }) { Text($0.name).tag($0.id) } }.labelsHidden() }
                         if !entry.isIncome {
                             Divider().overlay(Color.line)
-                            FieldRow(label: "Prosjekt") { Picker("Prosjekt", selection: $entry.projectID) { Text("Ingen").tag(UUID?.none); ForEach(store.activeProjects) { Text($0.name).tag(UUID?.some($0.id)) } }.labelsHidden() }
+                            FieldRow(label: "Prosjekt") { Picker("Prosjekt", selection: $entry.projectID) { Text("Ingen").tag(UUID?.none); ForEach(store.activeProjects) { Text($0.label).tag(UUID?.some($0.id)) } }.labelsHidden() }
                         }
                         if isNew {
                             Divider().overlay(Color.line)

@@ -72,7 +72,7 @@ struct ScanFlow: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(store.activeProjects) { p in
-                            Button { project = p.id } label: { Chip(text: p.name, symbol: p.symbol, on: (project ?? store.everyday) == p.id) }.buttonStyle(.plain)
+                            Button { project = p.id } label: { Chip(text: p.label, symbol: p.symbol, on: (project ?? store.everyday) == p.id) }.buttonStyle(.plain)
                         }
                     }.padding(.horizontal, 20)
                 }.padding(.horizontal, -20) }

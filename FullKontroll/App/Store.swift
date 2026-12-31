@@ -96,6 +96,25 @@ final class Store: ObservableObject {
     var everyday: UUID { data.everydayProjectID ?? data.projects.first?.id ?? UUID() }
     var activeProjects: [Project] { data.projects.filter { !$0.archived } }
 
+    // MARK: Privat eller felles
+
+    /// Hvorfor prosjektet ikke kan gjøres privat nå. `nil` når det går bra.
+    func whyNotPrivate(_ id: UUID) -> String? {
+        if id == data.everydayProjectID { return "«\(data.project(id)?.name ?? "Dagligdags")» er alltid felles. Lag et eget prosjekt for det som skal være privat." }
+        guard household.isOn, !data.isPrivate(id) else { return nil }
+        let o = data.others(in: id)
+        if !o.isEmpty { return "\(o.joined(separator: " og ")) har lagt inn noe her, og ville mistet det. Flytt det først, eller lag et nytt privat prosjekt." }
+        let pages = data.receipts.filter { $0.projectID == id }.flatMap(\.pages)
+        if pages.contains(where: { !FileManager.default.fileExists(atPath: Storage.imageURL($0).path) }) { return "Noen av bildene er ikke hentet fra iCloud ennå. Prøv igjen om litt." }
+        return nil
+    }
+
+    func setPrivate(_ id: UUID, _ on: Bool) {
+        if on, let why = whyNotPrivate(id) { household.problem = why; return }
+        update { d in if let i = d.projects.firstIndex(where: { $0.id == id }) { d.projects[i].isPrivate = on ? true : nil } }
+        Haptic.tap()
+    }
+
     // MARK: Kvitteringer
 
     func draft(from out: ReceiptReader.Output, project: UUID?) -> Draft {
@@ -144,7 +163,7 @@ final class Store: ObservableObject {
     }
 
     func delete(_ r: Receipt) {
-        update { d in d.receipts.removeAll { $0.id == r.id }; d.removeUnusedProducts() }
+        update { $0.delete(receipt: r.id) }
         Storage.deleteImages(r.pages)
     }
 

@@ -119,6 +119,11 @@ struct Project: Codable, Identifiable, Hashable {
     var note: String = ""
     var created = Date()
     var archived = false
+    /// Bare på denne telefonen. Deles aldri med husstanden.
+    var isPrivate: Bool? = nil
+
+    /// Navnet i lister der du velger prosjekt.
+    var label: String { isPrivate == true ? name + " (privat)" : name }
 
     static let symbols = ["cart.fill", "hammer.fill", "bed.double.fill", "stairs", "shower.fill", "house.fill",
                           "paintbrush.fill", "leaf.fill", "car.fill", "airplane", "gift.fill", "party.popper.fill",
@@ -169,6 +174,25 @@ struct ReceiptLine: Codable, Identifiable, Hashable {
     var hasPrice: Bool { priceUnknown != true }
     var unitPrice: Ore {
         quantity > 0 ? Int((Double(total) / quantity).rounded()) : total
+    }
+}
+
+extension ReceiptLine {
+    /// Samme vare til samme pris på flere linjer, slått inn hver for seg. Vises som én vare med riktig antall.
+    /// Linjene lagres som de er, så ingenting går tapt.
+    static func grouped(_ lines: [ReceiptLine]) -> [(line: ReceiptLine, count: Int)] {
+        var out: [(line: ReceiptLine, count: Int)] = []
+        for l in lines {
+            func same(_ o: ReceiptLine) -> Bool {
+                !l.isDeposit && !o.isDeposit && l.unit == "stk" && o.unit == "stk" && l.total > 0 && o.total > 0 && l.hasPrice == o.hasPrice && l.unitPrice == o.unitPrice && l.projectID == o.projectID
+                    && TextTools.normalize(l.name) == TextTools.normalize(o.name)
+            }
+            guard let i = out.firstIndex(where: { same($0.line) }) else { out.append((l, 1)); continue }
+            out[i].line.quantity += l.quantity; out[i].line.total += l.total; out[i].line.discount += l.discount
+            if let a = out[i].line.box, let b = l.box, out[i].line.page == l.page { out[i].line.box = a.union(b) }
+            out[i].count += 1
+        }
+        return out
     }
 }
 

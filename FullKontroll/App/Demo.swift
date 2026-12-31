@@ -151,7 +151,7 @@ enum DemoData {
         let home = Project(name: "Dagligdags", symbol: "cart.fill", color: 0)
         let cellar = Project(name: "Oppussing av kjeller", symbol: "stairs", color: 1, budget: 6_500_000)
         let bed = Project(name: "Soverommet", symbol: "bed.double.fill", color: 6, budget: 2_000_000)
-        let trip = Project(name: "Vinterferie", symbol: "airplane", color: 4, budget: 1_500_000)
+        let trip = Project(name: "Gaver", symbol: "gift.fill", color: 4, budget: 1_500_000, isPrivate: true)
         d.projects = [home, cellar, bed, trip]; d.everydayProjectID = home.id
 
         func add(_ text: String, _ project: Project, _ days: Int, paid: Bool = true, dueIn: Int? = nil) {
@@ -180,7 +180,7 @@ enum DemoData {
         add(shop("CLAS OHLSON", [("LED-PÆRE E27 3PK", 2, 99.9), ("Skjøteledning 3m", 1, 149)]), bed, 9)
         let food: [(Int, String, Double)] = [(118, "REMA 1000 SAGENE", 25.9), (88, "KIWI 505 TORSHOV", 26.9), (57, "REMA 1000 SAGENE", 26.9), (33, "COOP EXTRA STORO", 29.9), (13, "KIWI 505 TORSHOV", 28.9), (4, "REMA 1000 SAGENE", 27.9)]
         for (i, f) in food.enumerated() {
-            add(shop(f.1, [("TINE RØMME 35% 300G", 1 + i % 2, f.2), ("KJØTTDEIG 14% 400G", 1, 54.9 + Double(i)), ("GROVBRØD", 1, 34.9 + Double(i) * 2), ("COCA-COLA 1,5L", 2, 31.9), ("NORVEGIA 1KG", 1, 129 + Double(i) * 3), ("BANANER", 1, 21.5)]), home, f.0)
+            add(shop(f.1, [("TINE RØMME 35% 300G", 1 + i % 2, f.2), ("KJØTTDEIG 14% 400G", 1, 54.9 + Double(i)), ("GROVBRØD", 1, 34.9 + Double(i) * 2), ("COCA-COLA 1,5L", 2, 31.9), ("NORVEGIA 1KG", 1, 129 + Double(i) * 3), ("BANANER", 1, 21.5)] + (i == 5 ? [("ROSENKÅL 400G", 1, 29.9), ("ROSENKÅL 400G", 1, 29.9), ("POTET 1,5KG KOKEFAST", 2, 34.9)] : [])), home, f.0)
         }
         add(shop("CIRCLE K SINSEN", [("BLYFRI 95", 1, 742.3)]), home, 7)
         add(shop("PEPPES PIZZA", [("Pizza stor", 1, 329), ("Brus 0,5L", 3, 59)]), home, 10)

@@ -63,6 +63,48 @@ final class CoreTests: XCTestCase {
         Takk for handelen
         """
 
+    /// Samme vare slått inn to ganger, og antall skrevet på alle måtene butikkene bruker.
+    func testCountsAndTwins() {
+        let counts = ["  2 stk x 29,90", "  2 x 29,90", "  2 STK à 29,90", "  2 stk á kr 29,90", "  2 x kr 29,90", "  2 stk 29,90/stk", "  2 stk 29,90 kr/stk", "  2 STK X 29.90", "  2xkr29,90", "  2stk x29,90", "  2 @ 29,90", "  2 stk", "  2 STK.", "  Antall: 2", "  Ant. 2 stk", "  2 stk 29,90", "  2stk", "  2 stk.  à  29,90", "  2 St x 29,90", "  2 stykk", "  2 stk (29,90)", "  2 stk a 29,90", "  2 x 29,90 kr", "  2 stk * 29,90", "  2 stk = 59,80", "  2 pk x 29,90", "  2,000 stk x 29,90", "  kr 29,90 x 2", "  29,90 x 2 stk", "  2 stk pr 29,90", "  2 stk - 29,90", "  2 Stk x 29,90 15%"]
+        func make(_ item: String) -> String { """
+            REMA 1000 GRÜNERLØKKA
+            Salgskvittering 48213     12.03.2026 17:45
+
+            ROSENKÄL 400G              15%      29,90
+            ROSENKÅL 400G              15%      29,90
+            \(item)
+            LETTMELK 1L                15%      21,90
+            Sum 5 varer                        141,50
+            Bank:                              141,50
+            """ }
+        var bad: [String] = []
+        func run(_ label: String, _ t: String, _ ask: Bool = false) {
+            let r = ReceiptParser.parse(text: t, now: now), p = r.lines.first { $0.name.lowercased().contains("potet") }
+            let ok = r.exact && r.lines.count == 4 && p?.quantity == 2 && p?.total == 5_980 && r.lines.prefix(2).allSatisfy { $0.name == "Rosenkål 400 g" && $0.total == 2_990 } && p?.name == "Potet 1,5 kg kokefast"
+            if !ok { bad.append(label + " -> " + r.lines.map { "\($0.name)|\($0.quantity) \($0.unit)|\($0.total)" }.joined(separator: "; ")) }
+        }
+        for c in counts { run("under " + c, make("POTET 1,5KG KOKEFAST       15%      59,80\n" + c)) }
+        for c in ["2 stk x 29,90", "2 x 29,90", "2 stk à 29,90"] {
+            run("navn først " + c, make("POTET 1,5KG KOKEFAST\n  " + c + "   15%   59,80"))
+            run("samme rad " + c, make("POTET 1,5KG KOKEFAST  " + c + "   59,80"))
+        }
+        for t in ["2 POTET 1,5KG KOKEFAST      59,80", "2 stk POTET 1,5KG KOKEFAST      59,80", "2x POTET 1,5KG KOKEFAST      59,80", "POTET 1,5KG KOKEFAST  2 stk     59,80", "POTET 1,5KG KOKEFAST 2stk     59,80", "POTET 1,5KG KOKEFAST 2 STK  15%   59,80", "POTET 1,5KG KOKEFAST x2     59,80", "POTET 1,5KG KOKEFAST 2 x     59,80", "POTET 1,5KG KOKEFAST   2   29,90   59,80"] { run("rad " + t, make(t)) }
+        XCTAssertTrue(bad.isEmpty, "\n" + bad.joined(separator: "\n"))
+        let r = ReceiptParser.parse(text: make("POTET 1,5KG KOKEFAST  2 stk     59,80"), now: now), g = ReceiptLine.grouped(r.lines)
+        XCTAssertEqual(g.count, 3); XCTAssertEqual(g[0].count, 2); XCTAssertEqual(g[0].line.quantity, 2); XCTAssertEqual(g[0].line.total, 5_980)
+        // En lesing som mistet den ene av to like linjer, skal rettes av de andre.
+        let whole = make("POTET 1,5KG KOKEFAST  2 stk     59,80"), cutOff = whole.replacingOccurrences(of: "ROSENKÄL 400G              15%      29,90\n", with: "")
+        let c = Consensus.combine([cutOff, cutOff, whole].map { ReceiptParser.parse(text: $0, now: now) }, now: now)
+        XCTAssertEqual(c.lines.filter { $0.name == "Rosenkål 400 g" }.count, 2); XCTAssertTrue(c.exact)
+    }
+
+    func testNorwegianLetters() {
+        for (a, b) in [("ROSENKÆL 400G", "ROSENKÅL 400G"), ("ROSENKÄL", "ROSENKÅL"), ("Rosenkæl", "Rosenkål"), ("BLOMKAL", "BLOMKÅL"), ("BLÄBÆR 125G", "BLÅBÆR 125G"), ("JORDBÅR", "JORDBÆR"), ("JORDBÄR", "JORDBÆR"), ("PÄRER", "PÆRER"), ("RØDKÄL", "RØDKÅL"), ("HÄNDSÄPE", "HÅNDSÅPE"), ("SPYLERVÆSKE", "SPYLERVÆSKE"), ("STÆLULL", "STÅLULL"), ("GRONNSAKER", "GRØNNSAKER"), ("TØRRGJÄR", "TØRRGJÆR"), ("KYLLINGLÆR", "KYLLINGLÅR"), ("FÄRIKÄL", "FÅRIKÅL"), ("NYPOTETER", "NYPOTETER"), ("LÆRKEN", "LÆRKEN"), ("SKJÆREFJØL", "SKJÆREFJØL"), ("TINE RØMME", "TINE RØMME"), ("KÄLROT", "KÅLROT"), ("PÆLEGG", "PÅLEGG"), ("VÆRRULL", "VÅRRULL"), ("Storgata 12", "Storgata 12"), ("KJÆRNEMELK", "KJÆRNEMELK"), ("SMÆGODT", "SMÅGODT"), ("ÆNGLAMARK", "ÆNGLAMARK"), ("GJÆRBAKST", "GJÆRBAKST")] { XCTAssertEqual(Spelling.fix(a), b) }
+        var d = AppData(); d.version = 2; let p = Project(name: "Hjem"); d.projects = [p]; d.everydayProjectID = p.id
+        for n in ["Rosenkæl 400 g", "Rosenkål 400 g"] { var r = Receipt(projectID: p.id, store: "REMA 1000", storeType: .dagligvare, date: now, total: 2_990); r.lines = [ReceiptLine(raw: n, name: n, total: 2_990)]; d.link(&r); d.receipts.append(r) }
+        d.improve(); XCTAssertEqual(d.products.map(\.name), ["Rosenkål 400 g"]); XCTAssertEqual(d.receipts.map { $0.lines[0].name }, ["Rosenkål 400 g", "Rosenkål 400 g"])
+    }
+
     func testRema() {
         let r = ReceiptParser.parse(text: rema, now: now)
         XCTAssertEqual(r.kind, .receipt)

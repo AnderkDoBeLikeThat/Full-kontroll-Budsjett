@@ -232,6 +232,8 @@ enum Catalog {
     }()
 
     static var groups: [ProductGroup] { parsed.groups }
+    /// Alle ordene appen kjenner. Brukes til å rette bokstaver som er lest feil.
+    static var vocabulary: String { parsed.keywords.map(\.text).joined(separator: "\n") + "\n" + parsed.groups.map(\.name).joined(separator: "\n") }
 
     private static let byName: [String: ProductGroup] = {
         var d: [String: ProductGroup] = [:]

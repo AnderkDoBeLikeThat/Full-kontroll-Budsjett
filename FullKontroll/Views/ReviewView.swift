@@ -215,7 +215,7 @@ struct ReceiptFields: View {
             FieldRow(label: "Sum") { AmountField(title: "Sum", ore: Binding(get: { receipt.total }, set: { receipt.total = $0 ?? 0 })) }
             line
             FieldRow(label: "Prosjekt") {
-                Picker("Prosjekt", selection: $receipt.projectID) { ForEach(store.data.projects.filter { !$0.archived || $0.id == receipt.projectID }) { Text($0.name).tag($0.id) } }.labelsHidden()
+                Picker("Prosjekt", selection: $receipt.projectID) { ForEach(store.data.projects.filter { !$0.archived || $0.id == receipt.projectID }) { Text($0.label).tag($0.id) } }.labelsHidden()
             }
             line
             FieldRow(label: "Hovedmappe") {
@@ -251,24 +251,39 @@ struct LineList: View {
     var type: StoreType = .annet
     var doubtful: Set<UUID> = []
     var selected: UUID?
+    /// Like linjer vises som én vare. Ikke når linjene skal endres hver for seg.
+    var grouped = false
     var tap: (ReceiptLine) -> Void
 
     var body: some View {
         if !lines.isEmpty {
+            let twins = ReceiptLine.grouped(lines)
+            let shown = grouped ? twins.map(\.line) : lines
             VStack(spacing: 0) {
-                ForEach(lines) { l in
-                    Button { tap(l) } label: { row(l) }.buttonStyle(.plain)
-                    if l.id != lines.last?.id { Divider().overlay(Color.line) }
+                ForEach(shown) { l in
+                    Button { tap(l) } label: { row(l, twins) }.buttonStyle(.plain)
+                    if l.id != shown.last?.id { Divider().overlay(Color.line) }
                 }
             }.padding(.vertical, 5).surface().clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
-    private func row(_ l: ReceiptLine) -> some View {
+    /// «Står på 2 linjer» eller «linje 1 av 2», så det ikke ser ut som en feil.
+    private func twin(_ l: ReceiptLine, _ twins: [(line: ReceiptLine, count: Int)]) -> String? {
+        if grouped { return twins.first { $0.line.id == l.id }.flatMap { $0.count > 1 ? "står på \($0.count) linjer" : nil } }
+        for t in twins where t.count > 1 {
+            let all = lines.filter { ReceiptLine.grouped([t.line, $0]).count == 1 || $0.id == t.line.id }
+            if let i = all.firstIndex(where: { $0.id == l.id }) { return "linje \(i + 1) av \(all.count) med samme vare" }
+        }
+        return nil
+    }
+
+    private func row(_ l: ReceiptLine, _ twins: [(line: ReceiptLine, count: Int)]) -> some View {
         let p = store.data.product(l.productID)
         let group = l.isDeposit ? Catalog.depositGroup : l.group ?? p?.group ?? store.data.guessGroup(l.name, type)
         var note: [String] = []
         if l.quantity != 1 || l.unit != "stk" { note.append(Fmt.qty(l.quantity, l.unit) + (l.hasPrice ? " à " + Fmt.kr(l.unitPrice) : "")) }
+        if let t = twin(l, twins) { note.append(t) }
         if l.discount > 0 { note.append("rabatt " + Fmt.kr(l.discount)) }
         if l.estimated == true { note.append("pris fra forrige kjøp") }
         if !l.isDeposit && l.total >= 0 { note.append(group) }
@@ -329,7 +344,7 @@ struct LineEditor: View {
                         Divider().overlay(Color.line)
                         FieldRow(label: "Prosjekt") {
                             Picker("Prosjekt", selection: Binding(get: { line.projectID ?? projectID }, set: { line.projectID = $0 == projectID ? nil : $0 })) {
-                                ForEach(store.activeProjects) { Text($0.name).tag($0.id) }
+                                ForEach(store.activeProjects) { Text($0.label).tag($0.id) }
                             }.labelsHidden()
                         }
                     }.padding(.horizontal, 16).padding(.vertical, 4).surface()
