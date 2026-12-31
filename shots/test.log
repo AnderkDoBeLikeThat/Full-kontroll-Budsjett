@@ -1,0 +1,250 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project FullKontroll.xcodeproj -scheme FullKontroll -destination id=8D480244-9FA9-4171-AC1D-AF5BB496C7F2 -derivedDataPath build
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:8D480244-9FA9-4171-AC1D-AF5BB496C7F2, OS:26.2, name:iPhone 16 Pro }
+{ platform:iOS Simulator, arch:x86_64, id:8D480244-9FA9-4171-AC1D-AF5BB496C7F2, OS:26.2, name:iPhone 16 Pro }
+2026-12-31 14:33:27.456675+0000 FullKontroll[9795:32888] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2026-12-31 14:33:27.587846+0000 FullKontroll[9795:32892] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Suite 'All tests' started at 2026-12-31 14:33:29.089.
+Test Suite 'FullKontrollTests.xctest' started at 2026-12-31 14:33:29.090.
+Test Suite 'CatalogTests' started at 2026-12-31 14:33:29.090.
+Test Case '-[FullKontrollTests.CatalogTests testAmountsOnWrongRow]' started.
+Test Case '-[FullKontrollTests.CatalogTests testAmountsOnWrongRow]' passed (0.338 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testAppLearnsGroups]' started.
+Test Case '-[FullKontrollTests.CatalogTests testAppLearnsGroups]' passed (0.070 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testBuildingNames]' started.
+Test Case '-[FullKontrollTests.CatalogTests testBuildingNames]' passed (1.389 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testCountsWithoutTimesSign]' started.
+Test Case '-[FullKontrollTests.CatalogTests testCountsWithoutTimesSign]' passed (0.280 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testDifferentProductsStayApart]' started.
+Test Case '-[FullKontrollTests.CatalogTests testDifferentProductsStayApart]' passed (0.064 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testFoodNames]' started.
+Test Case '-[FullKontrollTests.CatalogTests testFoodNames]' passed (0.179 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testHomeNames]' started.
+Test Case '-[FullKontrollTests.CatalogTests testHomeNames]' passed (0.174 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testIdentifiedProductIsRemembered]' started.
+Test Case '-[FullKontrollTests.CatalogTests testIdentifiedProductIsRemembered]' passed (0.061 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testLookupFindsRealProduct]' started.
+Test Case '-[FullKontrollTests.CatalogTests testLookupFindsRealProduct]' passed (0.005 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testMessagesAreNotItems]' started.
+Test Case '-[FullKontrollTests.CatalogTests testMessagesAreNotItems]' passed (0.051 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testMoreBuildingNames]' started.
+Test Case '-[FullKontrollTests.CatalogTests testMoreBuildingNames]' passed (0.366 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testObsAndObsBygg]' started.
+Test Case '-[FullKontrollTests.CatalogTests testObsAndObsBygg]' passed (0.041 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testOldDataIsRepaired]' started.
+Test Case '-[FullKontrollTests.CatalogTests testOldDataIsRepaired]' passed (0.089 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testPayslip]' started.
+Test Case '-[FullKontrollTests.CatalogTests testPayslip]' passed (0.027 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testPayslipReplacesFixedIncome]' started.
+Test Case '-[FullKontrollTests.CatalogTests testPayslipReplacesFixedIncome]' passed (0.039 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testSameProductDifferentNames]' started.
+Test Case '-[FullKontrollTests.CatalogTests testSameProductDifferentNames]' passed (0.116 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testShiftedReceiptOnPhoneIsRepaired]' started.
+Test Case '-[FullKontrollTests.CatalogTests testShiftedReceiptOnPhoneIsRepaired]' passed (0.403 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testStoreNames]' started.
+Test Case '-[FullKontrollTests.CatalogTests testStoreNames]' passed (0.030 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testTiltedAndCurledReceipts]' started.
+SKJEVTEST riktige 480/480, stille feil 0
+
+Test Case '-[FullKontrollTests.CatalogTests testTiltedAndCurledReceipts]' passed (11.022 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testTimberVariantsRegisterThemselves]' started.
+Test Case '-[FullKontrollTests.CatalogTests testTimberVariantsRegisterThemselves]' passed (0.110 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testUnknownStaysUnknown]' started.
+Test Case '-[FullKontrollTests.CatalogTests testUnknownStaysUnknown]' passed (0.021 seconds).
+Test Case '-[FullKontrollTests.CatalogTests testWholeKronerPerPiece]' started.
+Test Case '-[FullKontrollTests.CatalogTests testWholeKronerPerPiece]' passed (0.007 seconds).
+Test Suite 'CatalogTests' passed at 2026-12-31 14:33:43.983.
+	 Executed 22 tests, with 0 failures (0 unexpected) in 14.882 (14.892) seconds
+Test Suite 'CoreTests' started at 2026-12-31 14:33:43.983.
+Test Case '-[FullKontrollTests.CoreTests testArticleNumbersAndUnitPriceFirst]' started.
+Test Case '-[FullKontrollTests.CoreTests testArticleNumbersAndUnitPriceFirst]' passed (0.012 seconds).
+Test Case '-[FullKontrollTests.CoreTests testAsk]' started.
+Test Case '-[FullKontrollTests.CoreTests testAsk]' passed (0.129 seconds).
+Test Case '-[FullKontrollTests.CoreTests testBackupRoundTrip]' started.
+Test Case '-[FullKontrollTests.CoreTests testBackupRoundTrip]' passed (0.101 seconds).
+Test Case '-[FullKontrollTests.CoreTests testByggmax]' started.
+Test Case '-[FullKontrollTests.CoreTests testByggmax]' passed (0.053 seconds).
+Test Case '-[FullKontrollTests.CoreTests testClassify]' started.
+Test Case '-[FullKontrollTests.CoreTests testClassify]' passed (0.091 seconds).
+Test Case '-[FullKontrollTests.CoreTests testCleanReadingsAreAlwaysRight]' started.
+FEILTEST 0.0: riktige 60/60, spurte 0, stille feil 0
+Test Case '-[FullKontrollTests.CoreTests testCleanReadingsAreAlwaysRight]' passed (5.042 seconds).
+Test Case '-[FullKontrollTests.CoreTests testConsensusAddsMissedLine]' started.
+Test Case '-[FullKontrollTests.CoreTests testConsensusAddsMissedLine]' passed (0.163 seconds).
+Test Case '-[FullKontrollTests.CoreTests testConsensusAsksWhenUnsure]' started.
+Test Case '-[FullKontrollTests.CoreTests testConsensusAsksWhenUnsure]' passed (0.129 seconds).
+Test Case '-[FullKontrollTests.CoreTests testConsensusRepairsMisreadAmount]' started.
+Test Case '-[FullKontrollTests.CoreTests testConsensusRepairsMisreadAmount]' passed (0.143 seconds).
+Test Case '-[FullKontrollTests.CoreTests testCoopFormats]' started.
+Test Case '-[FullKontrollTests.CoreTests testCoopFormats]' passed (0.037 seconds).
+Test Case '-[FullKontrollTests.CoreTests testCountsAndTwins]' started.
+Test Case '-[FullKontrollTests.CoreTests testCountsAndTwins]' passed (0.957 seconds).
+Test Case '-[FullKontrollTests.CoreTests testCountSeenOnceIsNotLost]' started.
+Test Case '-[FullKontrollTests.CoreTests testCountSeenOnceIsNotLost]' passed (0.043 seconds).
+Test Case '-[FullKontrollTests.CoreTests testDuplicatesAndExport]' started.
+Test Case '-[FullKontrollTests.CoreTests testDuplicatesAndExport]' passed (0.077 seconds).
+Test Case '-[FullKontrollTests.CoreTests testDustAndSmudgesAreCleaned]' started.
+Test Case '-[FullKontrollTests.CoreTests testDustAndSmudgesAreCleaned]' passed (0.001 seconds).
+Test Case '-[FullKontrollTests.CoreTests testFormat]' started.
+Test Case '-[FullKontrollTests.CoreTests testFormat]' passed (0.001 seconds).
+Test Case '-[FullKontrollTests.CoreTests testHeavyDamageA]' started.
+FEILTEST 0.015: riktige 100/100, spurte 5, stille feil 0
+Test Case '-[FullKontrollTests.CoreTests testHeavyDamageA]' passed (12.731 seconds).
+Test Case '-[FullKontrollTests.CoreTests testHeavyDamageB]' started.
+FEILTEST 0.015: riktige 100/100, spurte 5, stille feil 0
+Test Case '-[FullKontrollTests.CoreTests testHeavyDamageB]' passed (11.082 seconds).
+Test Case '-[FullKontrollTests.CoreTests testInformationalDiscountIsNotSubtracted]' started.
+Test Case '-[FullKontrollTests.CoreTests testInformationalDiscountIsNotSubtracted]' passed (0.012 seconds).
+Test Case '-[FullKontrollTests.CoreTests testInvoice]' started.
+Test Case '-[FullKontrollTests.CoreTests testInvoice]' passed (0.035 seconds).
+Test Case '-[FullKontrollTests.CoreTests testLightDamageA]' started.
+FEILTEST 0.004: riktige 100/100, spurte 0, stille feil 0
+Test Case '-[FullKontrollTests.CoreTests testLightDamageA]' passed (9.276 seconds).
+Test Case '-[FullKontrollTests.CoreTests testLightDamageB]' started.
+FEILTEST 0.004: riktige 100/100, spurte 1, stille feil 0
+Test Case '-[FullKontrollTests.CoreTests testLightDamageB]' passed (8.990 seconds).
+Test Case '-[FullKontrollTests.CoreTests testLineInOtherProject]' started.
+Test Case '-[FullKontrollTests.CoreTests testLineInOtherProject]' passed (0.040 seconds).
+Test Case '-[FullKontrollTests.CoreTests testLostCountRowIsAsked]' started.
+Test Case '-[FullKontrollTests.CoreTests testLostCountRowIsAsked]' passed (0.012 seconds).
+Test Case '-[FullKontrollTests.CoreTests testMatching]' started.
+Test Case '-[FullKontrollTests.CoreTests testMatching]' passed (0.127 seconds).
+Test Case '-[FullKontrollTests.CoreTests testMissingPriceSuggestsTheItem]' started.
+Test Case '-[FullKontrollTests.CoreTests testMissingPriceSuggestsTheItem]' passed (0.045 seconds).
+Test Case '-[FullKontrollTests.CoreTests testNorwegianLetters]' started.
+Test Case '-[FullKontrollTests.CoreTests testNorwegianLetters]' passed (0.045 seconds).
+Test Case '-[FullKontrollTests.CoreTests testOverlappingPagesAreNotCountedTwice]' started.
+Test Case '-[FullKontrollTests.CoreTests testOverlappingPagesAreNotCountedTwice]' passed (0.010 seconds).
+Test Case '-[FullKontrollTests.CoreTests testPaymentIsNeverAnItem]' started.
+Test Case '-[FullKontrollTests.CoreTests testPaymentIsNeverAnItem]' passed (0.004 seconds).
+Test Case '-[FullKontrollTests.CoreTests testProductsMergeAcrossStores]' started.
+Test Case '-[FullKontrollTests.CoreTests testProductsMergeAcrossStores]' passed (0.054 seconds).
+Test Case '-[FullKontrollTests.CoreTests testQuickEntry]' started.
+Test Case '-[FullKontrollTests.CoreTests testQuickEntry]' passed (0.065 seconds).
+Test Case '-[FullKontrollTests.CoreTests testRecurringAndSummary]' started.
+Test Case '-[FullKontrollTests.CoreTests testRecurringAndSummary]' passed (0.002 seconds).
+Test Case '-[FullKontrollTests.CoreTests testRema]' started.
+Test Case '-[FullKontrollTests.CoreTests testRema]' passed (0.026 seconds).
+Test Case '-[FullKontrollTests.CoreTests testRestaurantAndFuel]' started.
+Test Case '-[FullKontrollTests.CoreTests testRestaurantAndFuel]' passed (0.016 seconds).
+Test Case '-[FullKontrollTests.CoreTests testRowsFromTiltedFragments]' started.
+Test Case '-[FullKontrollTests.CoreTests testRowsFromTiltedFragments]' passed (0.001 seconds).
+Test Case '-[FullKontrollTests.CoreTests testSmudgesAreNotArithmetic]' started.
+Test Case '-[FullKontrollTests.CoreTests testSmudgesAreNotArithmetic]' passed (0.014 seconds).
+Test Case '-[FullKontrollTests.CoreTests testUnknownStoreIsClassifiedFromItems]' started.
+Test Case '-[FullKontrollTests.CoreTests testUnknownStoreIsClassifiedFromItems]' passed (0.021 seconds).
+Test Suite 'CoreTests' passed at 2026-12-31 14:34:33.591.
+	 Executed 36 tests, with 0 failures (0 unexpected) in 49.588 (49.608) seconds
+Test Suite 'HouseholdTests' started at 2026-12-31 14:34:33.593.
+Test Case '-[FullKontrollTests.HouseholdTests testBothPhonesKeepTheirReceipts]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testBothPhonesKeepTheirReceipts]' passed (0.051 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testDeleteAgainstEditKeepsTheEdit]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testDeleteAgainstEditKeepsTheEdit]' passed (0.024 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testDeletedProjectDoesNotLoseReceipts]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testDeletedProjectDoesNotLoseReceipts]' passed (0.011 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testDifferentFieldsOnSameReceiptBothSurvive]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testDifferentFieldsOnSameReceiptBothSurvive]' passed (0.135 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testJoinKeepsPrivateProjects]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testJoinKeepsPrivateProjects]' passed (0.011 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testJoinWithOwnData]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testJoinWithOwnData]' passed (0.011 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testPrivateChoiceNeverTakesOthersReceipts]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testPrivateChoiceNeverTakesOthersReceipts]' passed (0.016 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testPrivateLineOnSharedReceipt]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testPrivateLineOnSharedReceipt]' passed (0.040 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testPrivateProjectStaysHere]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testPrivateProjectStaysHere]' passed (0.032 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testRandomHouseholdsAlwaysAgree]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testRandomHouseholdsAlwaysAgree]' passed (12.920 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testSavingsAddUpAndRecurringIsPostedOnce]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testSavingsAddUpAndRecurringIsPostedOnce]' passed (0.017 seconds).
+Test Case '-[FullKontrollTests.HouseholdTests testSplitAndRebuild]' started.
+Test Case '-[FullKontrollTests.HouseholdTests testSplitAndRebuild]' passed (0.014 seconds).
+Test Suite 'HouseholdTests' passed at 2026-12-31 14:34:46.883.
+	 Executed 12 tests, with 0 failures (0 unexpected) in 13.282 (13.290) seconds
+Test Suite 'ScanTests' started at 2026-12-31 14:34:46.883.
+Test Case '-[FullKontrollTests.ScanTests testAccuracy]' started.
+2026-12-31 14:34:47.283834+0000 FullKontroll[9795:41568] fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-31 14:34:47.284159+0000 FullKontroll[9795:41568] Errors found! Invalidating cache...
+2026-12-31 14:34:48.191131+0000 FullKontroll[9795:41568] fopen failed for data file: errno = 2 (No such file or directory)
+2026-12-31 14:34:48.191323+0000 FullKontroll[9795:41568] Errors found! Invalidating cache...
+SCANTID 0 8 s, 3 lesinger
+SCANTID 1 5 s, 3 lesinger
+SCANTID 2 6 s, 3 lesinger
+SCANTID 3 5 s, 3 lesinger
+SCANTID 4 6 s, 3 lesinger
+SCANTID 5 9 s, 3 lesinger
+SCANTID 6 5 s, 3 lesinger
+SCANTID 7 5 s, 3 lesinger
+2026-12-31 14:35:56.710662+0000 FullKontroll[9795:41856] [Query] Error for queryMetaDataSync: 2
+2026-12-31 14:35:56.715370+0000 FullKontroll[9795:41856] [Query] Error for queryMetaDataSync: 2
+SCANTID 8 29 s, 5 lesinger
+SCAN 8 slitasje 2 spør : butikk -
+SCANTEXT 8
+Storgata 12, 0184 Os10
+Kvittering 1008  12.03.2026 17:45
+TOALETTPAPIR 8PK  54,90
+TINE RØMME 35% 300G  27,90
+KJØTTDETG 14 400G  59,90
+SMØR .TINE 500G  49,90
+SUM  92,60
+BankAxept  192,60
+Takk for handel en
+ENDSCAN
+SCANTID 9 5 s, 3 lesinger
+SCANTID 10 6 s, 3 lesinger
+SCANTID 11 8 s, 3 lesinger
+SCANTID 12 6 s, 3 lesinger
+SCANTID 13 6 s, 3 lesinger
+2026-12-31 14:37:02.373016+0000 FullKontroll[9795:41568] [Default] Locale not supported: nb
+SCANTID 14 33 s, 5 lesinger
+SCAN 14 slitasje 2 spør : dato; mangler GLAVA ISOLASJON 98MM 197400; ekstra Va i00lao3on 197400
+SCANTEXT 14
+BYGGMAX ALNABRU
+Storgata 12, 0184 Os10
+Kvettorny 1017 12-05-2020
+TEC7 FUGEMASSE HVIT 310ML
+5 STK à 159,00  795,00
+VA I00LAO3ON
+6 STK à 329,00  1974,00
+GIPSPLATE 13X1200X2400MM  119,00
+AVLØPSRØR 110MM 2M
+8 STK à 189,00  1512,00
+OSB-3 PLATE 12X1220X2440MM  249,00
+TRESKRUE 4; 2X55. 250STK  129,00
+SUM  4778,00
+4778,00
+BankAxept
+Takk fox handel
+ENDSCAN
+SCANTID 15 5 s, 3 lesinger
+SCANRESULT kvitteringer 16, sum 16, butikk 15, dato 15, varer 71/72, antall 71/72, spurte 2, stille feil 0
+Test Case '-[FullKontrollTests.ScanTests testAccuracy]' passed (156.629 seconds).
+Test Case '-[FullKontrollTests.ScanTests testBackupFile]' started.
+Test Case '-[FullKontrollTests.ScanTests testBackupFile]' passed (0.147 seconds).
+Test Case '-[FullKontrollTests.ScanTests testDigitalReceipts]' started.
+Test Case '-[FullKontrollTests.ScanTests testDigitalReceipts]' passed (38.148 seconds).
+Test Case '-[FullKontrollTests.ScanTests testLongReceiptInTwoPhotos]' started.
+Test Case '-[FullKontrollTests.ScanTests testLongReceiptInTwoPhotos]' passed (8.271 seconds).
+Test Case '-[FullKontrollTests.ScanTests testPayslipImage]' started.
+Test Case '-[FullKontrollTests.ScanTests testPayslipImage]' passed (7.515 seconds).
+Test Case '-[FullKontrollTests.ScanTests testUnreadableImageAsksInsteadOfGuessing]' started.
+Test Case '-[FullKontrollTests.ScanTests testUnreadableImageAsksInsteadOfGuessing]' passed (14.860 seconds).
+Test Suite 'ScanTests' passed at 2026-12-31 14:38:32.458.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 225.570 (225.575) seconds
+Test Suite 'FullKontrollTests.xctest' passed at 2026-12-31 14:38:32.463.
+	 Executed 76 tests, with 0 failures (0 unexpected) in 303.322 (303.372) seconds
+Test Suite 'All tests' passed at 2026-12-31 14:38:32.463.
+	 Executed 76 tests, with 0 failures (0 unexpected) in 303.322 (303.374) seconds
+2026-12-31 14:38:34.237 xcodebuild[8663:28610] [MT] IDETestOperationsObserverDebug: 339.439 elapsed -- Testing started completed.
+2026-12-31 14:38:34.237 xcodebuild[8663:28610] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-31 14:38:34.237 xcodebuild[8663:28610] [MT] IDETestOperationsObserverDebug: 339.439 sec, +339.439 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Full-kontroll-Budsjett/Full-kontroll-Budsjett/build/Logs/Test/Test-FullKontroll-2026.12.31_14-32-49-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
