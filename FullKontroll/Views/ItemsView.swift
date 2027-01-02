@@ -89,6 +89,8 @@ struct ItemsView: View {
             }
             NavigationLink(value: Route.prices) { ListRow(title: "Prisene dine", subtitle: "Hva har blitt dyrere, og hvor er det billigst?", chevron: true) { Badge(symbol: "chart.line.uptrend.xyaxis", color: .tint(2)) } }.padding(.vertical, 8)
             Divider().overlay(Color.line).padding(.leading, 52)
+            NavigationLink(value: Route.meals) { ListRow(title: "Middager", subtitle: "Ukeplan, oppskrifter og statistikk", chevron: true) { Badge(symbol: "fork.knife", color: .tint(1)) } }.padding(.vertical, 8)
+            Divider().overlay(Color.line).padding(.leading, 52)
             NavigationLink(value: Route.shopping) { ListRow(title: "Handleliste", subtitle: "Med pris og billigste butikk", chevron: true) { Badge(symbol: "checklist", color: .tint(0)) } }.padding(.vertical, 8)
         }.buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 4).surface().padding(.top, 6)
     }
@@ -521,67 +523,5 @@ struct PricesView: View {
                 NavigationLink(value: Route.product(x.id)) { changeRow(x) }.buttonStyle(.plain)
             }
         }
-    }
-}
-
-struct ShoppingView: View {
-    @EnvironmentObject var store: Store
-    @State private var text = ""
-    @FocusState private var focused: Bool
-    var body: some View {
-        let items = store.data.shopping
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                entryField
-                let hints = QuickEntry.suggestions(text, data: store.data, limit: 5)
-                if !hints.isEmpty { Flow { ForEach(hints) { p in Button { append(p.name, p.id) } label: { Chip(text: p.name) }.buttonStyle(.plain) } } }
-                if items.isEmpty { Empty(symbol: "checklist", title: "Handlelisten er tom", text: "Skriv inn en vare. Har du kjøpt den før, ser du hva den kostet og hvor den var billigst.") } else {
-                    let sum = expected(items)
-                    if sum > 0 { Text("Omtrent \(Fmt.kr(sum, exact: false)) ut fra det du har betalt før").font(.subheadline).foregroundStyle(Color.soft) }
-                    RowCard(items: items.filter { !$0.done } + items.filter { $0.done }) { i in row(i) }
-                    if items.contains(where: \.done) { Button("Fjern det som er krysset av", action: clearDone).frame(maxWidth: .infinity, minHeight: 44).font(.subheadline.weight(.semibold)) }
-                }
-            }.padding(20)
-        }.hideKeyboardOnScroll().screen().navigationTitle("Handleliste").navigationBarTitleDisplayMode(.large)
-    }
-
-    private var entryField: some View {
-        HStack(spacing: 10) {
-            TextField("Legg til vare", text: $text).focused($focused).submitLabel(.done).onSubmit(add).padding(.horizontal, 14).frame(minHeight: 48).background(Color.card, in: RoundedRectangle(cornerRadius: 14))
-            Button(action: add) { Image(systemName: "plus").font(.headline).foregroundStyle(Color.onBrand).frame(width: 48, height: 48).background(Color.brand, in: RoundedRectangle(cornerRadius: 14)) }.accessibilityLabel("Legg til")
-        }
-    }
-
-    private func expected(_ items: [ShoppingItem]) -> Ore {
-        var sum: Ore = 0
-        for i in items where !i.done { if let p = price(i) { sum += Int((Double(p.price) * i.quantity).rounded()) } }
-        return sum
-    }
-
-    private func clearDone() { withAnimation { store.update { d in d.shopping.removeAll { $0.done } } } }
-
-    private func price(_ i: ShoppingItem) -> StorePrice? { i.productID.flatMap { store.data.cheapest($0) } }
-
-    private func row(_ i: ShoppingItem) -> some View {
-        let p = price(i)
-        return HStack(spacing: 10) {
-            Button { withAnimation { set(i.id) { $0.done.toggle() } }; Haptic.tap() } label: {
-                ListRow(title: i.name, subtitle: p.map { "Billigst sist hos \($0.store), \(Fmt.kr($0.price))" }) { Image(systemName: i.done ? "checkmark.circle.fill" : "circle").font(.system(size: 26)).foregroundStyle(i.done ? Color.brand : Color.soft).frame(width: 40) }.opacity(i.done ? 0.5 : 1)
-            }.buttonStyle(.plain).accessibilityAddTraits(i.done ? .isSelected : [])
-            Menu {
-                Stepper("Antall", value: Binding(get: { i.quantity }, set: { v in set(i.id) { $0.quantity = max(1, v) } }))
-                ForEach([1.0, 2, 3, 4, 5, 6, 10], id: \.self) { n in Button(Fmt.number(n)) { set(i.id) { $0.quantity = n } } }
-                Button("Fjern", role: .destructive) { withAnimation { store.update { $0.shopping.removeAll { $0.id == i.id } } } }
-            } label: { Text(Fmt.number(i.quantity)).font(.headline).monospacedDigit().frame(minWidth: 44, minHeight: 44).background(Color.raised, in: RoundedRectangle(cornerRadius: 12)) }.accessibilityLabel("Antall \(Fmt.number(i.quantity))")
-        }
-    }
-
-    private func set(_ id: UUID, _ f: (inout ShoppingItem) -> Void) { store.update { d in if let i = d.shopping.firstIndex(where: { $0.id == id }) { f(&d.shopping[i]) } } }
-    private func append(_ n: String, _ p: UUID?, _ q: Double = 1) { withAnimation { store.update { $0.shopping.append(ShoppingItem(name: n, quantity: q, productID: p)) } }; text = "" }
-    private func add() {
-        let parsed = QuickEntry.parse(text, data: store.data).lines
-        if parsed.isEmpty { let t = text.trimmingCharacters(in: .whitespaces); if !t.isEmpty { append(t.capitalizedFirst, nil) } }
-        for l in parsed { append(store.data.product(l.productID)?.name ?? l.name, l.productID, l.quantity) }
-        focused = true
     }
 }

@@ -83,12 +83,12 @@ jobs:
             done
           }
           case $DEL in
-            bilder1) for S in start hjem kvitteringer mappe kvittering dagligvare faktura varer gruppe vare romme prosjekter prosjekt; do ta $S; done
+            bilder1) for S in start hjem kvitteringer mappe kvittering dagligvare faktura varer gruppe vare romme prosjekter prosjekt ukeplan velgmiddag harjeg oppskrift velgselv; do ta $S; done
               xcrun simctl ui "$UDID" appearance dark
               for S in hjem varer kvittering; do ta $S mork-; done;;
-            bilder2) for S in omrade ukjente ukjent finn lonn lonnsslipp okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom husstand husstand-av; do ta $S; done
+            bilder2) for S in omrade ukjente ukjent finn lonn lonnsslipp okonomi budsjett faste sparemal priser handleliste innstillinger maneder spor leggtil manuell skann tvil tom husstand husstand-av oppskrifter egenoppskrift middagskalender rett; do ta $S; done
               xcrun simctl ui "$UDID" content_size accessibility-large
-              for S in hjem varer kvittering okonomi leggtil; do ta $S stor-; done;;
+              for S in hjem varer kvittering okonomi leggtil ukeplan; do ta $S stor-; done;;
           esac
       - name: Lagre resultat i egen gren
         if: always()

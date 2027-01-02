@@ -8,6 +8,7 @@ Norsk iPhone-app for privatøkonomi. Ta bilde av kvitteringen, så leser telefon
 - **Varer på tvers av butikker:** mengde, sum, prishistorikk og hvor varen var billigst, fra dato til dato.
 - **Prosjekter** som oppussing eller ferie, med eget budsjett og PDF-rapport.
 - **Kjøp uten kvittering:** skriv «2 melk og 3 tec7 på Byggmax i går», eller bare en sum.
+- **Middager:** ukeplan, over 70 retter med oppskrift (hjemmelaget eller med ferdigprodukt), bytte av ingredienser, egne oppskrifter, «har jeg fra før» og handleliste ordnet etter avdelingene i butikken, og statistikk over hva dere spiser.
 - **Økonomi:** budsjett, faste poster, sparemål, garanti, bytterett, handleliste og egen prisvekst.
 - **Husstand:** del kvitteringer, budsjett og handleliste med dem du bor med. Velg for hvert prosjekt om det skal være felles eller privat. Alle bruker sin egen telefon, og endringer deles gjennom iCloud.
 

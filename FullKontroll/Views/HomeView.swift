@@ -15,6 +15,7 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     hero(s)
                     actions
+                    DinnerCard()
                     ask
                     recent
                     upcoming

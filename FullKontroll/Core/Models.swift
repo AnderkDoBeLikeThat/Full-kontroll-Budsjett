@@ -339,6 +339,10 @@ struct ShoppingItem: Codable, Identifiable, Hashable {
     var quantity: Double = 1
     var productID: UUID? = nil
     var done = false
+    /// Hva middagene trenger av varen.
+    var parts: [NeedPart]? = nil
+    /// Laget av middagsplanen, ikke skrevet inn for hånd.
+    var fromMeals: Bool? = nil
 }
 
 struct AppSettings: Codable, Hashable {
@@ -350,6 +354,9 @@ struct AppSettings: Codable, Hashable {
     var monthStart = 1
     /// Navnet de andre i husstanden ser.
     var myName: String? = nil
+    /// Hvor mange som vanligvis spiser middag.
+    var mealPortions: Int? = nil
+    var favoriteMeals: [String]? = nil
 }
 
 /// Alt brukeren har lagret.
@@ -371,4 +378,7 @@ struct AppData: Codable {
     var everydayProjectID: UUID? = nil
     /// Egne varegrupper brukeren har laget.
     var customGroups: [String] = []
+    /// Middagsplanen og egne oppskrifter.
+    var meals: [Meal]? = nil
+    var recipes: [OwnRecipe]? = nil
 }

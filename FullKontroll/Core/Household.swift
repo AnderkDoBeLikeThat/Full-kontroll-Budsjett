@@ -37,7 +37,7 @@ enum Household {
     typealias Records = [String: Data]
 
     enum Kind: String, CaseIterable {
-        case project, receipt, product, pair, category, entry, recurring, budget, goal, shopping, group, shared
+        case project, receipt, product, pair, category, entry, recurring, budget, goal, shopping, group, shared, meal, recipe
     }
 
     /// Innstillinger som gjelder hele husstanden. Lås, varsler og resten er personlig.
@@ -72,6 +72,8 @@ enum Household {
         for (k, v) in d.budgets { put(.budget, k, Named(key: k, value: v)) }
         for x in d.goals { put(.goal, x.id.uuidString, x) }
         for x in d.shopping { put(.shopping, x.id.uuidString, x) }
+        for x in d.mealList { put(.meal, x.id.uuidString, x) }
+        for x in d.recipeList { put(.recipe, x.id.uuidString, x) }
         for x in d.customGroups { put(.group, x, Named(key: x, value: true)) }
         put(.shared, "alt", Shared(monthStart: d.settings.monthStart, everydayProjectID: d.everydayProjectID))
         return out
@@ -104,6 +106,8 @@ enum Household {
         case .recurring: return put(\.recurring) { $0.id.uuidString }
         case .goal: return put(\.goals) { $0.id.uuidString }
         case .shopping: return put(\.shopping) { $0.id.uuidString }
+        case .meal: return put(\.mealList) { $0.id.uuidString }
+        case .recipe: return put(\.recipeList) { $0.id.uuidString }
         case .pair:
             let at = d.notSame.firstIndex { Self.name(.pair, $0.a.uuidString + "-" + $0.b.uuidString) == name }
             guard let raw else { if let at { d.notSame.remove(at: at) }; return true }
@@ -239,7 +243,7 @@ enum Household {
             for i in mine.receipts.indices { for j in mine.receipts[i].lines.indices { if let p = mine.receipts[i].lines[j].projectID, !hidden.contains(p) { mine.receipts[i].lines[j].projectID = nil } } }
             let used = Set(mine.receipts.flatMap(\.lines).compactMap(\.productID))
             mine.products.removeAll { !used.contains($0.id) }; mine.notSame.removeAll { !used.contains($0.a) || !used.contains($0.b) }
-            mine.recurring = []; mine.budgets = [:]; mine.goals = []; mine.shopping = []; mine.customGroups = []
+            mine.recurring = []; mine.budgets = [:]; mine.goals = []; mine.shopping = []; mine.customGroups = []; mine.meals = nil; mine.recipes = nil
             let cats = Set(mine.receipts.map(\.categoryID) + mine.entries.map(\.categoryID)); mine.categories.removeAll { !cats.contains($0.id) }
         }
         func same(_ a: String, _ b: String) -> Bool { TextTools.normalize(a) == TextTools.normalize(b) }
@@ -282,6 +286,8 @@ enum Household {
         for (k, v) in mine.budgets { let c = categories[k] ?? k; if out.budgets[c] == nil { out.budgets[c] = v } }
         for g in mine.goals where !out.goals.contains(where: { $0.id == g.id }) { out.goals.append(g) }
         for s in mine.shopping where !out.shopping.contains(where: { $0.id == s.id || (same($0.name, s.name) && $0.done == s.done) }) { out.shopping.append(s) }
+        out.recipeList += mine.recipeList.filter { r in !out.recipeList.contains { $0.id == r.id } }
+        out.mealList += mine.mealList.filter { m in !out.mealList.contains { $0.id == m.id || ($0.day == m.day && $0.key == m.key) } }
         for g in mine.customGroups where !out.customGroups.contains(g) { out.customGroups.append(g) }
         out.heal()
         return out

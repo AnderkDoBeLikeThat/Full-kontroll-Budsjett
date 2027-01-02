@@ -6,6 +6,7 @@ enum Demo {
     static var route: Route?
     static var question: String?
     static var sheet: (String, Product)?
+    static var pantry = false, picking = false, recipe = false
 
     static func store() -> Store {
         #if DEBUG
@@ -34,6 +35,15 @@ enum Demo {
         case "sparemal": route = .goals
         case "priser": route = .prices
         case "handleliste": route = .shopping
+        case "ukeplan": route = .meals
+        case "velgmiddag": route = .meals; picking = true
+        case "harjeg": route = .meals; pantry = true
+        case "oppskrift": route = .meal(d.mealList.first { $0.dish == "carbonara" && $0.day >= Day.key(Date()) }!.id)
+        case "velgselv": route = .meal(d.mealList.first { $0.manual == true }!.id)
+        case "oppskrifter": route = .recipes
+        case "egenoppskrift": route = .recipes; recipe = true
+        case "middagskalender": route = .mealCalendar
+        case "rett": route = .mealStats("taco")
         case "innstillinger": route = .settings
         case "husstand": route = .household; s.household.preview()
         case "husstand-av": route = .household
@@ -213,7 +223,16 @@ enum DemoData {
         d.budgets = ["mat": 550_000, "ute": 80_000, "transport": 150_000, "bolig": 1_200_000]
         d.goals = [Goal(name: "Ny sofa", symbol: "sofa.fill", color: 6, target: 1_800_000, saved: 720_000, deadline: c.date(byAdding: .month, value: 5, to: now)), Goal(name: "Bufferkonto", symbol: "umbrella.fill", color: 2, target: 5_000_000, saved: 3_100_000)]
         let sour = d.products.first { $0.group == "Rømme" }, meat = d.products.first { $0.group == "Kjøttdeig" }
-        d.shopping = [ShoppingItem(name: sour?.name ?? "Rømme", quantity: 2, productID: sour?.id), ShoppingItem(name: meat?.name ?? "Kjøttdeig", productID: meat?.id), ShoppingItem(name: "Tacokrydder"), ShoppingItem(name: "Batterier", done: true)]
+        d.shopping = [ShoppingItem(name: sour?.name ?? "Rømme", quantity: 2, productID: sour?.id), ShoppingItem(name: meat?.name ?? "Kjøttdeig", productID: meat?.id), ShoppingItem(name: "Kaffe"), ShoppingItem(name: "Batterier", done: true)]
+        // Middager: fortid til kalenderen, og en uke fram i tid. Datoene følger dagen i dag.
+        let today = Day.key(now)
+        d.recipeList = [OwnRecipe(name: "Mammas kyllinggryte", emoji: "🥘", minutes: 45, items: ["600 g kyllingfilet", "2 dl fløte", "1 stk purreløk", "4 dl ris"].compactMap { Cookbook.item($0) }, steps: ["Brun kyllingen i smør.", "Ha i purreløk og fløte, og la det småkoke i 25 minutter.", "Server med ris."])]
+        var seed = ReceiptArt.Lcg(state: 42); _ = seed.next()
+        for n in stride(from: 75, through: 1, by: -1) where n % 9 != 0 { let k = Day.add(today, -n); d.put(d.newMeal(Fmt.calendar.component(.weekday, from: Day.date(k)) == 6 ? Cookbook.dish("taco")! : d.suggestMeal(for: k) { seed.next() }, day: k)) }
+        var first = d.newMeal(Cookbook.dish("carbonara")!, day: today); first.swaps = ["Spaghetti": "Penne"]; first.extras = ["Purreløk"]; d.put(first)
+        d.shop(d.pantry(for: [first]).filter { !$0.basic && $0.name != "Egg" }, for: [first])
+        for (n, id) in ["tomatsuppe", "taco", "d:", "fiskegrateng"].enumerated() where !id.hasPrefix("d") { d.put(d.newMeal(Cookbook.dish(id)!, day: Day.add(today, n + 1))) }
+        d.put(Meal(day: Day.add(today, 3), title: "Restefest", manual: true))
         return d
     }
 }

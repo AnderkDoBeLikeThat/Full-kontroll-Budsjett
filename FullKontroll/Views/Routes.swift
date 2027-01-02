@@ -10,6 +10,7 @@ enum Route: Hashable {
     case area(Catalog.Area, Period?, UUID?)
     case unsorted, payslips
     case economy, budget, recurring, goals, shopping, prices, settings, months, household
+    case meals, mealCalendar, recipes, meal(UUID), mealStats(String)
 }
 
 extension View {
@@ -34,6 +35,11 @@ extension View {
             case .settings: SettingsView()
             case .months: MonthsView()
             case .household: HouseholdView()
+            case .meals: WeekView()
+            case .mealCalendar: MealCalendar()
+            case .recipes: RecipesView()
+            case .meal(let id): MealScreen(id: id)
+            case .mealStats(let key): MealStats(key: key)
             }
         }
     }

@@ -178,7 +178,7 @@ final class HouseholdTests: XCTestCase {
                 case 4: if !p.data.receipts.isEmpty { p.data.receipts[pick(p.data.receipts.count)].note = "n\(step)" }
                 case 5: p.data.projects.append(Project(name: "P\(step)")); if !p.data.receipts.isEmpty { p.data.receipts[pick(p.data.receipts.count)].projectID = p.data.projects.last!.id }
                 case 6: if p.data.projects.count > 1 { p.data.projects.remove(at: pick(p.data.projects.count)); p.data.heal() }
-                case 7: p.data.budgets["mat"] = pick(9) * 1000; p.data.shopping.append(ShoppingItem(name: "v\(step)"))
+                case 7: p.data.budgets["mat"] = pick(9) * 1000; p.data.shopping.append(ShoppingItem(name: "v\(step)")); p.data.put(p.data.newMeal(Cookbook.dishes[pick(Cookbook.dishes.count)], day: 20270104 + pick(7))); let m = p.data.mealList[pick(p.data.mealList.count)]; if pick(3) == 0 { p.data.remove(meal: m.id) } else { p.data.shop(p.data.pantry(for: [m]), for: [m]) }
                 case 10:
                     // Privat fram og tilbake. Bare egne prosjekter, slik appen også krever.
                     if let i = p.data.projects.indices.first(where: { i in p.data.projects[i].id != p.data.everydayProjectID && !p.data.receipts.contains { $0.projectID == p.data.projects[i].id } }) { p.data.projects[i].isPrivate = p.data.projects[i].isPrivate == true ? nil : true }
