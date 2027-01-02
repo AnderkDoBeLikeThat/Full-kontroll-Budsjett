@@ -1,0 +1,96 @@
+Command line invocation:
+    /Applications/Xcode_26.3.app/Contents/Developer/usr/bin/xcodebuild test-without-building "-only-testing:FullKontrollTests/ScanTests/testAccuracy" -project FullKontroll.xcodeproj -scheme FullKontroll -destination id=8D480244-9FA9-4171-AC1D-AF5BB496C7F2 -derivedDataPath build
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:8D480244-9FA9-4171-AC1D-AF5BB496C7F2, OS:26.2, name:iPhone 16 Pro }
+{ platform:iOS Simulator, arch:x86_64, id:8D480244-9FA9-4171-AC1D-AF5BB496C7F2, OS:26.2, name:iPhone 16 Pro }
+2027-01-02 12:18:45.658803+0000 FullKontroll[7501:26464] [General] Failed to send CA Event for app launch measurements for ca_event_type: 0 event_name: com.apple.app_launch_measurement.FirstFramePresentationMetric
+2027-01-02 12:18:45.886582+0000 FullKontroll[7501:26477] [General] Failed to send CA Event for app launch measurements for ca_event_type: 1 event_name: com.apple.app_launch_measurement.ExtendedLaunchMetrics
+Test Suite 'Selected tests' started at 2027-01-02 12:18:46.357.
+Test Suite 'FullKontrollTests.xctest' started at 2027-01-02 12:18:46.358.
+Test Suite 'ScanTests' started at 2027-01-02 12:18:46.358.
+Test Case '-[FullKontrollTests.ScanTests testAccuracy]' started.
+2027-01-02 12:18:46.591011+0000 FullKontroll[7501:26480] fopen failed for data file: errno = 2 (No such file or directory)
+2027-01-02 12:18:46.591245+0000 FullKontroll[7501:26480] Errors found! Invalidating cache...
+2027-01-02 12:18:47.103788+0000 FullKontroll[7501:26479] fopen failed for data file: errno = 2 (No such file or directory)
+2027-01-02 12:18:47.104971+0000 FullKontroll[7501:26479] Errors found! Invalidating cache...
+2027-01-02 12:19:04.248808+0000 FullKontroll[7501:26759] [Query] Error for queryMetaDataSync: 2
+2027-01-02 12:19:04.253363+0000 FullKontroll[7501:26759] [Query] Error for queryMetaDataSync: 2
+SCANTID 32 31 s, 5 lesinger
+SCAN 32 slitasje 2 spør : antall TINE RØMME 35% 300G: 300.0 mot 1.0
+SCANTEXT 32
+REMA 10.00 SAGENE
+Storgata 12, 0184 Oslo
+Kvittering 1032  12.03.2026 17:45
+TINE KUNME 35%  27,90
+GROVBRØD
+38,50
+KJØTTDEIG 14%  400G
+12 STK à 59,90  718,80
+TOALETTPAPIR 8PK  54,90
+LETTMELK 1L  21,90
+NORVEGIA 1KG
+11 STK à 139,00  1529,00
+SUM  2391,00
+BankAxept  2391,00
+Takk for handelen
+ENDSCAN
+SCANTID 33 6 s, 3 lesinger
+SCANTID 34 6 s, 3 lesinger
+SCANTID 35 10 s, 3 lesinger
+SCANTID 36 6 s, 3 lesinger
+SCANTID 37 4 s, 3 lesinger
+SCANTID 38 6 s, 3 lesinger
+SCANTID 39 5 s, 3 lesinger
+SCANTID 40 13 s, 5 lesinger
+SCAN 40 slitasje 1 spør : mangler TINE RØMME 35% 300G 2790; ekstra Cine rosdne 359 2000 2720
+SCANTEXT 40
+REMA 1000 SAGENE
+Storgata 12, 0184 Os10
+Kvittering 1040  12.03.2026 17:45
+SMØR TINE 500G  49,90
+KYLLINGFILET 800G  119,90
+CINE ROSDNE 359 2000  27,20
+GROVBRØD  308,00
+8 stk x 38,50
+SUM  505,70
+BankAxept  505,70
+Takk for handelen
+ENDSCAN
+SCANTID 41 10 s, 3 lesinger
+SCANTID 42 7 s, 3 lesinger
+SCANTID 43 12 s, 5 lesinger
+SCAN 43 slitasje 1 spør : antall SPYLERVÆSKE 4L: 1.0 mot 9.0
+SCANTEXT 43
+BILTEMA
+Storgata 12, 0184 Oslo
+Kvittering: 1043  12.03.2026 17:45
+ARBEIDSHANSKER: STR 10  478,80
+12 stk x 39,90
+ŞPYLERVESKE 4L  449,10
+TOTALT NOK  927,90
+BankAxept  927  90
+Takk for handelen
+ENDSCAN
+SCANTID 44 9 s, 3 lesinger
+SCANTID 45 6 s, 3 lesinger
+SCANTID 46 6 s, 3 lesinger
+SCANTID 47 8 s, 3 lesinger
+SCANRESULT kvitteringer 16, sum 16, butikk 16, dato 16, varer 65/66, antall 63/66, spurte 3, stille feil 0
+Test Case '-[FullKontrollTests.ScanTests testAccuracy]' passed (153.800 seconds).
+Test Suite 'ScanTests' passed at 2027-01-02 12:21:20.160.
+	 Executed 1 test, with 0 failures (0 unexpected) in 153.800 (153.802) seconds
+Test Suite 'FullKontrollTests.xctest' passed at 2027-01-02 12:21:20.162.
+	 Executed 1 test, with 0 failures (0 unexpected) in 153.800 (153.804) seconds
+Test Suite 'Selected tests' passed at 2027-01-02 12:21:20.162.
+	 Executed 1 test, with 0 failures (0 unexpected) in 153.800 (153.805) seconds
+2027-01-02 12:21:22.093 xcodebuild[6302:22237] [MT] IDETestOperationsObserverDebug: 192.384 elapsed -- Testing started completed.
+2027-01-02 12:21:22.093 xcodebuild[6302:22237] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2027-01-02 12:21:22.093 xcodebuild[6302:22237] [MT] IDETestOperationsObserverDebug: 192.384 sec, +192.384 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/Full-kontroll-Budsjett/Full-kontroll-Budsjett/build/Logs/Test/Test-FullKontroll-2027.01.02_12-18-04-+0000.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
