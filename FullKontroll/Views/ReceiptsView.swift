@@ -6,7 +6,7 @@ struct ReceiptsView: View {
     @State private var mode = 0
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: store.path(.receipts)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.data.receipts.isEmpty {
@@ -17,7 +17,12 @@ struct ReceiptsView: View {
                     } else {
                         Picker("Visning", selection: $mode) { Text("Mapper").tag(0); Text("Etter dato").tag(1); Text("Garanti").tag(2) }.pickerStyle(.segmented)
                         switch mode {
-                        case 0: Folders(project: nil)
+                        case 0:
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(Fmt.kr(store.data.receipts.reduce(0) { $0 + $1.total }, exact: false)).figure(34)
+                                Text("\(store.data.receipts.count) \(store.data.receipts.count == 1 ? "kvittering" : "kvitteringer") fra \(store.data.storeNames.count) \(store.data.storeNames.count == 1 ? "butikk" : "butikker")").font(.subheadline).foregroundStyle(Color.soft)
+                            }.padding(.top, 2)
+                            Folders(project: nil)
                         case 1: ByMonth(receipts: store.data.receipts)
                         default: Warranties()
                         }
@@ -47,14 +52,14 @@ struct Folders: View {
         let sum = r.reduce(0) { a, x in a + (project.map { x.amount(in: $0) } ?? x.total) }
         let color = Color.tint(StoreType.allCases.firstIndex(of: t) ?? 0)
         return VStack(alignment: .leading, spacing: 10) {
-            Badge(symbol: t.symbol, color: color, size: 42)
+            Badge(symbol: t.symbol, color: color, size: 42, solid: true)
             Text(t.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 44, alignment: .topLeading)
             VStack(alignment: .leading, spacing: 1) {
                 Text(Fmt.kr(sum, exact: false)).font(.body.weight(.semibold)).monospacedDigit()
                 Text(r.count == 1 ? "1 kvittering" : "\(r.count) kvitteringer").font(.footnote).foregroundStyle(Color.soft)
             }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 9)
-            .background { FolderShape().fill(Color.card) }.accessibilityElement(children: .combine)
+            .background { FolderShape().fill(Color.card).shadow(color: .shade, radius: 9, y: 3) }.accessibilityElement(children: .combine)
     }
 }
 
@@ -94,6 +99,9 @@ struct ShopView: View {
     var name: String
     var project: UUID?
     @State private var mode = 0
+    @State private var renaming = false
+    @State private var newName = ""
+    @Environment(\.dismiss) private var dismiss
     var body: some View {
         let list = store.data.receipts.filter { $0.store == name && (project == nil || $0.touches(project!)) }
         ScrollView {
@@ -111,6 +119,17 @@ struct ShopView: View {
                 }
             }.padding(20)
         }.screen().navigationTitle(name).navigationBarTitleDisplayMode(.large)
+            .toolbar { ToolbarItem(placement: .primaryAction) { Menu {
+                Button { newName = name; renaming = true } label: { Label("Endre navn på butikken", systemImage: "pencil") }
+                let others = store.data.storeNames.filter { $0 != name }
+                if !others.isEmpty { Menu { ForEach(others, id: \.self) { o in Button(o) { rename(o) } } } label: { Label("Samme butikk som …", systemImage: "arrow.triangle.merge") } }
+            } label: { Label("Mer", systemImage: "ellipsis.circle") } } }
+            .alert("Navn på butikken", isPresented: $renaming) { TextField("Navn", text: $newName); Button("Avbryt", role: .cancel) {}; Button("Lagre") { rename(newName) } } message: { Text("Gjelder alle kvitteringene herfra.") }
+    }
+    private func rename(_ n: String) {
+        let n = n.trimmingCharacters(in: .whitespaces)
+        guard !n.isEmpty, n != name else { return }
+        dismiss(); store.update { $0.renameStore(name, to: n) }; store.say("Butikken heter nå \(Stores.canonical(n, among: store.data.storeNames))")
     }
 }
 

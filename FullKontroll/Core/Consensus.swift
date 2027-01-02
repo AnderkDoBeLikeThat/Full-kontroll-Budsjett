@@ -38,7 +38,9 @@ enum Consensus {
         let stores = votes(readings.map(\.store))
         if let s = stores.first {
             let knownStore = stores.first { v in Stores.all.contains { $0.name == v.0 } }
-            let pick = knownStore ?? s
+            var pick = knownStore ?? s
+            // Så noen «Obs BYGG», er det ikke dagligvarebutikken «Obs».
+            if pick.0 == "Obs", let b = stores.first(where: { $0.0 == "Obs BYGG" }) { pick = b }
             if let r = readings.first(where: { $0.store == pick.0 }) { best.store = r.store; if knownStore != nil { best.storeType = r.storeType } }
             if knownStore == nil && (pick.1 * 2 <= n && n > 1) {
                 best.doubts.append(Doubt(field: .store, question: "Hvilken butikk er dette?", names: stores.prefix(4).map(\.0)))
@@ -168,6 +170,10 @@ enum Consensus {
         return m.0
     }
 
+    private static func gap(_ l: ReceiptLine, _ to: [ReceiptLine]) -> Double {
+        to.map { abs(($0.box?.midY ?? 0) - (l.box?.midY ?? 0)) + Double(abs($0.page - l.page)) }.min() ?? 0
+    }
+
     /// Når regnestykket ikke går opp: prøv det de andre lesingene så, til varene blir summen.
     private static func fix(_ best: inout ParsedReceipt, _ readings: [ParsedReceipt], _ totals: [Ore]) {
         if best.exact { return }
@@ -184,6 +190,15 @@ enum Consensus {
         var missing: [ReceiptLine] = []
         for r in readings {
             for l in r.lines where match(l, in: best) == nil && !missing.contains(where: { abs($0.total - l.total) < 1 && match($0, in: ParsedReceipt(lines: [l])) != nil }) { missing.append(l) }
+        }
+        // Samme vare på to linjer: den ene kan mangle selv om den andre er funnet.
+        for r in readings {
+            for l in r.lines where !l.isDeposit {
+                func twins(_ p: [ReceiptLine]) -> [ReceiptLine] { p.filter { $0.total == l.total && match(l, in: ParsedReceipt(lines: [ReceiptLine(raw: $0.raw, name: $0.name, total: $0.total)])) != nil } }
+                let there = twins(r.lines), here = twins(best.lines)
+                guard there.count > here.count, !here.isEmpty, twins(missing).isEmpty else { continue }
+                if let extra = there.max(by: { a, b in gap(a, here) < gap(b, here) }) { missing.append(extra) }
+            }
         }
         let diff = total - best.lineSum
         func ok(_ d: Ore) -> Bool { abs(d - diff) <= 1 }

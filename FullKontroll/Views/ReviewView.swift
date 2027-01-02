@@ -31,7 +31,7 @@ struct ReviewView: View {
                     Heading(r.lines.isEmpty ? "Varer" : "\(r.lines.count) \(r.lines.count == 1 ? "vare" : "varer")")
                     if !draft.images.isEmpty { Button { showImage = true } label: { Label("Se bildet", systemImage: "photo") }.font(.subheadline.weight(.semibold)).padding(.top, 10) }
                 }
-                LineList(lines: r.lines, doubtful: doubtful) { editing = $0 }
+                LineList(lines: r.lines, type: r.storeType, doubtful: doubtful) { editing = $0 }
                 Button { editing = ReceiptLine(raw: "", name: "", total: max(0, diff)) } label: { Label("Legg til vare", systemImage: "plus") }.buttonStyle(PrimaryButton(quiet: true))
                 if !r.lines.isEmpty && !r.balances {
                     Text(diff > 0 ? "Varene er \(Fmt.kr(diff)) lavere enn summen." : "Varene er \(Fmt.kr(-diff)) høyere enn summen.").font(.subheadline).foregroundStyle(Color.warn)
@@ -50,7 +50,7 @@ struct ReviewView: View {
         .toolbar { ToolbarItem(placement: .primaryAction) { Button("Forkast", role: .destructive) { confirmDiscard = true } } }
         .confirmationDialog("Forkaste kvitteringen?", isPresented: $confirmDiscard, titleVisibility: .visible) { Button("Forkast", role: .destructive) { done(nil) } }
         .sheet(item: $editing) { l in
-            LineEditor(line: l, image: image(l), projectID: r.projectID, store: r.store) { apply($0, original: l) } delete: {
+            LineEditor(line: l, image: image(l), projectID: r.projectID, store: r.store, type: r.storeType) { apply($0, original: l) } delete: {
                 draft.receipt.lines.removeAll { $0.id == l.id }; clear(l.id)
             }.environmentObject(store)
         }
@@ -215,7 +215,7 @@ struct ReceiptFields: View {
             FieldRow(label: "Sum") { AmountField(title: "Sum", ore: Binding(get: { receipt.total }, set: { receipt.total = $0 ?? 0 })) }
             line
             FieldRow(label: "Prosjekt") {
-                Picker("Prosjekt", selection: $receipt.projectID) { ForEach(store.data.projects.filter { !$0.archived || $0.id == receipt.projectID }) { Text($0.name).tag($0.id) } }.labelsHidden()
+                Picker("Prosjekt", selection: $receipt.projectID) { ForEach(store.data.projects.filter { !$0.archived || $0.id == receipt.projectID }) { Text($0.label).tag($0.id) } }.labelsHidden()
             }
             line
             FieldRow(label: "Hovedmappe") {
@@ -226,7 +226,7 @@ struct ReceiptFields: View {
                 Picker("Kategori", selection: $receipt.categoryID) { ForEach(store.data.categories.filter { !$0.isIncome }) { Text($0.name).tag($0.id) } }.labelsHidden()
             }
             if receipt.kind == .invoice { invoice }
-        }.padding(.horizontal, 16).padding(.vertical, 4).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }.padding(.horizontal, 16).padding(.vertical, 4).surface()
     }
 
     private var line: some View { Divider().overlay(Color.line) }
@@ -248,31 +248,52 @@ struct ReceiptFields: View {
 struct LineList: View {
     @EnvironmentObject var store: Store
     var lines: [ReceiptLine]
+    var type: StoreType = .annet
     var doubtful: Set<UUID> = []
     var selected: UUID?
+    /// Like linjer vises som én vare. Ikke når linjene skal endres hver for seg.
+    var grouped = false
     var tap: (ReceiptLine) -> Void
 
     var body: some View {
         if !lines.isEmpty {
+            let twins = ReceiptLine.grouped(lines)
+            let shown = grouped ? twins.map(\.line) : lines
             VStack(spacing: 0) {
-                ForEach(lines) { l in
-                    Button { tap(l) } label: { row(l) }.buttonStyle(.plain)
-                    if l.id != lines.last?.id { Divider().overlay(Color.line) }
+                ForEach(shown) { l in
+                    Button { tap(l) } label: { row(l, twins) }.buttonStyle(.plain)
+                    if l.id != shown.last?.id { Divider().overlay(Color.line) }
                 }
-            }.padding(.vertical, 5).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+            }.padding(.vertical, 5).surface().clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
     }
 
-    private func row(_ l: ReceiptLine) -> some View {
+    /// «Står på 2 linjer» eller «linje 1 av 2», så det ikke ser ut som en feil.
+    private func twin(_ l: ReceiptLine, _ twins: [(line: ReceiptLine, count: Int)]) -> String? {
+        if grouped { return twins.first { $0.line.id == l.id }.flatMap { $0.count > 1 ? "står på \($0.count) linjer" : nil } }
+        for t in twins where t.count > 1 {
+            let all = lines.filter { ReceiptLine.grouped([t.line, $0]).count == 1 || $0.id == t.line.id }
+            if let i = all.firstIndex(where: { $0.id == l.id }) { return "linje \(i + 1) av \(all.count) med samme vare" }
+        }
+        return nil
+    }
+
+    private func row(_ l: ReceiptLine, _ twins: [(line: ReceiptLine, count: Int)]) -> some View {
         let p = store.data.product(l.productID)
-        let group = p?.group ?? (l.isDeposit ? Catalog.depositGroup : Catalog.classify(l.name) ?? Catalog.otherGroup)
+        let group = l.isDeposit ? Catalog.depositGroup : l.group ?? p?.group ?? store.data.guessGroup(l.name, type)
         var note: [String] = []
         if l.quantity != 1 || l.unit != "stk" { note.append(Fmt.qty(l.quantity, l.unit) + (l.hasPrice ? " à " + Fmt.kr(l.unitPrice) : "")) }
+        if let t = twin(l, twins) { note.append(t) }
         if l.discount > 0 { note.append("rabatt " + Fmt.kr(l.discount)) }
         if l.estimated == true { note.append("pris fra forrige kjøp") }
+        if !l.isDeposit && l.total >= 0 { note.append(group) }
         if let o = l.projectID, let pr = store.data.project(o) { note.append(pr.name) }
+        // Er varen funnet hos butikken, vises det ekte navnet. Teksten fra kvitteringen står under.
+        let real = p?.link != nil && !l.raw.isEmpty ? p?.name : nil
+        if let real, real != l.name { note.append("«\(l.name)» på kvitteringen") }
+        let subtitle = note.joined(separator: ", ")
         return HStack(spacing: 0) {
-            ListRow(title: l.name, subtitle: note.joined(separator: ", "), value: l.hasPrice ? Fmt.kr(l.total) : "Ukjent pris", valueColor: l.hasPrice ? .ink : .soft) {
+            ListRow(title: real ?? l.name, subtitle: subtitle, value: l.hasPrice ? Fmt.kr(l.total) : "Ukjent pris", valueColor: l.hasPrice ? .ink : .soft) {
                 EmojiBadge(emoji: Catalog.info(group).emoji)
             }
             if doubtful.contains(l.id) { Image(systemName: "questionmark.circle.fill").foregroundStyle(Color.warn).padding(.leading, 8).accessibilityLabel("Usikker") }
@@ -287,14 +308,15 @@ struct LineEditor: View {
     var image: UIImage?
     var projectID: UUID
     var store_: String
+    var type: StoreType
     var save: (ReceiptLine) -> Void
     var delete: () -> Void
     @State private var qty = ""
     @State private var price: Ore?
     private let isNew: Bool
 
-    init(line: ReceiptLine, image: UIImage?, projectID: UUID, store: String, save: @escaping (ReceiptLine) -> Void, delete: @escaping () -> Void) {
-        _line = State(initialValue: line); self.image = image; self.projectID = projectID; store_ = store; self.save = save; self.delete = delete
+    init(line: ReceiptLine, image: UIImage?, projectID: UUID, store: String, type: StoreType, save: @escaping (ReceiptLine) -> Void, delete: @escaping () -> Void) {
+        _line = State(initialValue: line); self.image = image; self.projectID = projectID; store_ = store; self.type = type; self.save = save; self.delete = delete
         isNew = line.name.isEmpty
         _qty = State(initialValue: Fmt.number(line.quantity)); _price = State(initialValue: line.hasPrice ? line.total : nil)
     }
@@ -312,14 +334,20 @@ struct LineEditor: View {
                             Picker("Enhet", selection: $line.unit) { ForEach(units, id: \.self) { Text($0).tag($0) } }.labelsHidden()
                         }
                         Divider().overlay(Color.line)
+                        FieldRow(label: "Gruppe") {
+                            NavigationLink { GroupList(group: Binding(get: { group }, set: { line.group = $0 })) } label: {
+                                HStack(spacing: 6) { Text(Catalog.info(group).emoji); Text(group).fontWeight(.semibold).lineLimit(1); Image(systemName: "chevron.right").font(.footnote.weight(.semibold)) }
+                            }
+                        }
+                        Divider().overlay(Color.line)
                         FieldRow(label: "Pris til sammen") { AmountField(title: "Pris til sammen", ore: $price) }
                         Divider().overlay(Color.line)
                         FieldRow(label: "Prosjekt") {
                             Picker("Prosjekt", selection: Binding(get: { line.projectID ?? projectID }, set: { line.projectID = $0 == projectID ? nil : $0 })) {
-                                ForEach(store.activeProjects) { Text($0.name).tag($0.id) }
+                                ForEach(store.activeProjects) { Text($0.label).tag($0.id) }
                             }.labelsHidden()
                         }
-                    }.padding(.horizontal, 16).padding(.vertical, 4).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }.padding(.horizontal, 16).padding(.vertical, 4).surface()
                     if isNew || line.name.count >= 2 { suggestions }
                     Text("La prisen stå tom hvis du ikke vet hva varen kostet.").font(.footnote).foregroundStyle(Color.soft)
                     if !isNew { Button("Slett varen", role: .destructive) { delete(); dismiss() }.frame(maxWidth: .infinity, minHeight: 44).foregroundStyle(Color.bad) }
@@ -333,6 +361,7 @@ struct LineEditor: View {
         }.presentationDetents([.large])
     }
 
+    private var group: String { line.group ?? store.data.product(line.productID)?.group ?? store.data.guessGroup(line.name, type) }
     private var units: [String] { let u = ["stk", "kg", "l", "m", "m²", "pk", "rull", "sekk", "pose", "boks", "plate", "sett", "timer", "kWh"]; return u.contains(line.unit) ? u : [line.unit] + u }
 
     @ViewBuilder private var suggestions: some View {
@@ -360,6 +389,29 @@ struct LineEditor: View {
         if let q = Fmt.parseNumber(qty), q > 0 { line.quantity = q }
         if let price { if price != line.total { line.estimated = nil }; line.total = price; line.priceUnknown = nil } else { line.total = 0; line.priceUnknown = true; line.estimated = nil }
         save(line); dismiss()
+    }
+}
+
+/// Alle varegruppene, med søk.
+struct GroupList: View {
+    @EnvironmentObject var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @Binding var group: String
+    @State private var query = ""
+    var body: some View {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let hit = q.isEmpty ? nil : Catalog.classify(q)
+        List {
+            let own = store.data.customGroups.filter { q.isEmpty || $0.lowercased().contains(q) }
+            if !own.isEmpty { Section("Egne grupper") { ForEach(own, id: \.self) { pick($0, "📦") } } }
+            ForEach(Catalog.departments.filter { $0 != "Annet" }, id: \.self) { d in
+                let g = Catalog.groups.filter { $0.department == d && (q.isEmpty || $0.name.lowercased().contains(q) || d.lowercased().contains(q) || $0.name == hit) }
+                if !g.isEmpty { Section(d) { ForEach(g) { pick($0.name, $0.emoji) } } }
+            }
+        }.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Hva slags vare er det?").navigationTitle("Velg gruppe").navigationBarTitleDisplayMode(.inline)
+    }
+    private func pick(_ g: String, _ e: String) -> some View {
+        Button { group = g; dismiss() } label: { HStack { Text(e); Text(g).foregroundStyle(Color.ink); Spacer(); if group == g { Image(systemName: "checkmark").foregroundStyle(Color.brand) } } }
     }
 }
 

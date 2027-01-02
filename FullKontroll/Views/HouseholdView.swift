@@ -37,6 +37,7 @@ struct HouseholdView: View {
             point("wifi.slash", "Virker uten nett", "Endringene deles når telefonen er på nett igjen.")
             point("lock.icloud.fill", "Ligger i iCloud", "Bare de du inviterer, får se det. Du trenger ikke ny konto.")
         }.frame(maxWidth: .infinity, alignment: .leading).card()
+        SharingList()
         if HouseholdSync.isAvailable || store.isDemo {
             Button { Task { await home.start(); if home.isOn && home.share != nil { inviting = true } } } label: { if home.busy { ProgressView().tint(.onBrand) } else { Label("Start husstanden", systemImage: "person.badge.plus") } }.buttonStyle(PrimaryButton()).disabled(home.busy)
             Text("Har du fått en invitasjon? Trykk på lenken i meldingen, så åpnes den her.").font(.footnote).foregroundStyle(Color.soft)
@@ -69,8 +70,9 @@ struct HouseholdView: View {
             }
         }
         if home.role == .owner { Button { inviting = true } label: { Label("Inviter flere", systemImage: "person.badge.plus") }.buttonStyle(PrimaryButton()).disabled(home.share == nil) }
+        SharingList()
         nameField
-        Text("Kvitteringer, varer, prosjekter, budsjett, faste poster, sparemål og handleliste deles. Låsing og varsler velger hver enkelt selv.").font(.footnote).foregroundStyle(Color.soft)
+        Text("Felles prosjekter, budsjett, inntekter, faste poster, sparemål og handleliste deles. Låsing og varsler velger hver enkelt selv.").font(.footnote).foregroundStyle(Color.soft)
         Button(home.role == .owner ? "Avslutt delingen" : "Forlat husstanden", role: .destructive) { leaving = true }.frame(maxWidth: .infinity, minHeight: 48).foregroundStyle(Color.bad).disabled(home.busy)
     }
 }
@@ -87,19 +89,18 @@ struct JoinView: View {
     private var hasData: Bool { !store.data.receipts.isEmpty || !store.data.entries.isEmpty || !store.data.recurring.isEmpty }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Spacer(minLength: 0)
+        ScrollView { VStack(alignment: .leading, spacing: 16) {
             Badge(symbol: "person.2.fill", color: .brand, size: 60)
             Text(owner.isEmpty ? "Bli med i husstanden" : "Bli med i husstanden til \(owner)").font(.title.weight(.bold))
             Text("Dere deler kvitteringer, budsjett, prosjekter og handleliste. Alle kan legge til og endre.").foregroundStyle(Color.soft)
             if hasData {
-                Toggle(isOn: $bring) { VStack(alignment: .leading, spacing: 2) { Text("Ta med det jeg har").font(.headline); Text(bring ? "Kvitteringene dine blir synlige for de andre." : "Det du har fra før, erstattes av husstandens.").font(.subheadline).foregroundStyle(Color.soft) } }.card()
+                Toggle(isOn: $bring) { VStack(alignment: .leading, spacing: 2) { Text("Ta med det jeg har").font(.headline); Text(bring ? "Kvitteringene i felles prosjekter blir synlige for de andre." : "Private prosjekter beholdes. Resten erstattes av husstandens.").font(.subheadline).foregroundStyle(Color.soft) } }.card()
+                if bring || store.data.projects.contains(where: { $0.isPrivate == true }) { SharingList() }
             }
-            Spacer(minLength: 0)
             Button { Task { await home.join(metadata, bringMine: hasData && bring); if home.isOn { dismiss() } } } label: { if home.busy { ProgressView().tint(.onBrand) } else { Text("Bli med") } }.buttonStyle(PrimaryButton()).disabled(home.busy)
             Button("Ikke nå") { home.invitation = nil; dismiss() }.frame(maxWidth: .infinity, minHeight: 44).disabled(home.busy)
         }
-        .padding(24).screen().interactiveDismissDisabled(home.busy)
+        .padding(24) }.screen().interactiveDismissDisabled(home.busy)
         .alert("Husstand", isPresented: Binding(get: { home.problem != nil }, set: { if !$0 { home.problem = nil } })) { Button("OK") {} } message: { Text(home.problem ?? "") }
     }
 }

@@ -91,6 +91,8 @@ enum TextTools {
                 return keepUpper.contains(head) ? w.uppercased() : l
             }.joined(separator: " ")
         }
+        // «underpanel4.2» er «underpanel 4.2»
+        t = Rx.replace(#"(?<=\p{L}{5})(?=\d+[.,]\d)"#, in: t, with: " ")
         t = Rx.replace(#"(\d)\s?(G|KG|ML|CL|DL|L|MM|CM|M|STK|PK|g|kg|ml|cl|dl|l|mm|cm|m|stk|pk)\b"#, in: t) {
             $0[1] + " " + ($0[2] == "L" ? "l" : $0[2].lowercased())
         }

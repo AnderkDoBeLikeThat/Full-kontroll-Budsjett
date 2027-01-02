@@ -26,10 +26,10 @@ struct RootView: View {
                 Onboarding()
             } else {
                 TabView(selection: $store.tab) {
-                    HomeView().tag(AppTab.home).toolbar(.hidden, for: .tabBar)
-                    ReceiptsView().tag(AppTab.receipts).toolbar(.hidden, for: .tabBar)
-                    ItemsView().tag(AppTab.items).toolbar(.hidden, for: .tabBar)
-                    ProjectsView().tag(AppTab.projects).toolbar(.hidden, for: .tabBar)
+                    HomeView().id(store.fresh[.home] ?? 0).tag(AppTab.home).toolbar(.hidden, for: .tabBar)
+                    ReceiptsView().id(store.fresh[.receipts] ?? 0).tag(AppTab.receipts).toolbar(.hidden, for: .tabBar)
+                    ItemsView().id(store.fresh[.items] ?? 0).tag(AppTab.items).toolbar(.hidden, for: .tabBar)
+                    ProjectsView().id(store.fresh[.projects] ?? 0).tag(AppTab.projects).toolbar(.hidden, for: .tabBar)
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) { TabBar() }
                 .ignoresSafeArea(.keyboard, edges: .bottom)
@@ -120,7 +120,7 @@ struct TabBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
     private func item(_ t: AppTab, _ name: String, _ symbol: String) -> some View {
-        Button { store.tab = t } label: {
+        Button { store.open(t) } label: {
             VStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 20, weight: .semibold)).frame(height: 24)
                 Text(name).font(.system(size: 11, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.8)

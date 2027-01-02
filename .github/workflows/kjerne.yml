@@ -23,7 +23,7 @@ jobs:
       - name: Test
         run: |
           mkdir -p pakke/Tests/KjerneTests
-          cp FullKontroll/Core/*.swift Tests/CoreTests.swift Tests/HouseholdTests.swift Tests/Samples.swift pakke/Tests/KjerneTests/
+          cp FullKontroll/Core/*.swift Tests/CoreTests.swift Tests/HouseholdTests.swift Tests/MealTests.swift Tests/Samples.swift pakke/Tests/KjerneTests/
           sed -i '/@testable import FullKontroll/d' pakke/Tests/KjerneTests/*.swift
           printf '%s\n' '// swift-tools-version:5.9' 'import PackageDescription' 'let package = Package(name: "Kjerne", targets: [.testTarget(name: "KjerneTests")])' > pakke/Package.swift
           cd pakke && swift test -Xswiftc -O

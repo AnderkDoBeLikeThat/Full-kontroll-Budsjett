@@ -104,6 +104,52 @@ final class HouseholdTests: XCTestCase {
         settle([a, b]); same(a, b); XCTAssertEqual(a.data.receipts[0].projectID, a.data.everydayProjectID)
     }
 
+    func testPrivateProjectStaysHere() {
+        let (s, a, b) = pair()
+        let p = Project(name: "Gaver", isPrivate: true); a.data.projects.append(p)
+        let r = receipt(&a.data, "Gullfunn", [("HALSKJEDE GULL", 99_900)], project: p.id); _ = receipt(&a.data, "KIWI", [("MELK 1L", 2190)])
+        a.data.entries.append(Entry(title: "Overraskelse", amount: 500, categoryID: "gaver", projectID: p.id, date: Date()))
+        settle([a, b]); same(a, b)
+        let sent = s.records.values.compactMap(\.data).map { String(decoding: $0, as: UTF8.self) }.joined().lowercased()
+        for w in ["gullfunn", "halskjede", "overraskelse", p.id.uuidString.lowercased(), r.uuidString.lowercased()] { XCTAssertFalse(sent.contains(w), w) }
+        XCTAssertEqual(b.data.receipts.count, 1); XCTAssertEqual(a.data.receipts.count, 2); XCTAssertEqual(a.data.project(p.id)?.isPrivate, true)
+        // Gjør felles, og så privat igjen.
+        a.data.projects[1].isPrivate = nil; settle([a, b]); same(a, b); XCTAssertEqual(b.data.receipts.count, 2); XCTAssertEqual(b.data.entries.count, 1); XCTAssertEqual(b.data.projects.count, 2)
+        a.data.projects[1].isPrivate = true; settle([a, b]); same(a, b)
+        XCTAssertEqual(b.data.receipts.count, 1); XCTAssertEqual(b.data.projects.count, 1); XCTAssertFalse(b.data.products.contains { $0.name.lowercased().contains("halskjede") })
+        XCTAssertEqual(a.data.receipts.count, 2); XCTAssertEqual(a.data.entries.count, 1); XCTAssertEqual(a.data.receipts.first { $0.id == r }?.projectID, p.id)
+        // Alt hentes på nytt, som etter en feil: fortsatt privat.
+        a.base = [:]; a.seen = 0; settle([a, b]); same(a, b); XCTAssertEqual(a.data.project(p.id)?.isPrivate, true); XCTAssertEqual(b.data.receipts.count, 1)
+    }
+
+    func testPrivateChoiceNeverTakesOthersReceipts() {
+        let (_, a, b) = pair()
+        let p = Project(name: "Bil"); a.data.projects.append(p); settle([a, b])
+        // B legger inn en kvittering i samme øyeblikk som A gjør prosjektet privat.
+        a.data.projects[1].isPrivate = true; let r = receipt(&b.data, "Biltema", [("OLJE", 29_900)], project: p.id); b.data.receipts[0].by = "Ola"
+        settle([a, b]); same(a, b); XCTAssertEqual(b.data.receipts.map(\.id), [r]); XCTAssertEqual(b.data.receipts[0].projectID, b.data.everydayProjectID)
+        a.data.receipts[0].projectID = p.id; XCTAssertEqual(a.data.others(in: p.id), ["Ola"])
+    }
+
+    func testPrivateLineOnSharedReceipt() {
+        let (_, a, b) = pair()
+        let p = Project(name: "Gaver", isPrivate: true); a.data.projects.append(p); _ = receipt(&a.data, "KIWI", [("MELK 1L", 2190), ("SJOKOLADE", 4990)])
+        a.data.receipts[0].lines[1].projectID = p.id; settle([a, b]); same(a, b)
+        XCTAssertNil(b.data.receipts[0].lines[1].projectID)
+        b.data.receipts[0].note = "Hei"; b.data.receipts[0].lines[1].quantity = 2; settle([a, b]); same(a, b)
+        XCTAssertEqual(a.data.receipts[0].note, "Hei"); XCTAssertEqual(a.data.receipts[0].lines[1].quantity, 2); XCTAssertEqual(a.data.receipts[0].lines[1].projectID, p.id)
+    }
+
+    func testJoinKeepsPrivateProjects() {
+        var h = start(); _ = receipt(&h, "KIWI", [("MELK 1L", 2190)]); h.projects.append(Project(name: "Gaver"))
+        var m = start(); let p = Project(name: "Gaver", isPrivate: true); m.projects.append(p); _ = receipt(&m, "KIWI", [("MELK 1L", 2190)], project: p.id); _ = receipt(&m, "REMA 1000", [("BRØD", 3990)], day: 2)
+        for bring in [true, false] {
+            let j = Household.join(mine: m, household: h, bringMine: bring)
+            XCTAssertEqual(j.projects.count, 3); XCTAssertEqual(j.receipts.filter { $0.projectID == p.id }.count, 1); XCTAssertEqual(j.receipts.count, bring ? 3 : 2)
+            XCTAssertEqual(j.sharedOnly.receipts.count, bring ? 2 : 1)
+        }
+    }
+
     func testJoinWithOwnData() {
         var h = start(); _ = receipt(&h, "KIWI", [("MELK 1L", 2190)]); h.recurring = [Recurring(title: "Husleie", amount: 100, categoryID: "hus", start: Date())]; h.settings.monthStart = 12
         var m = start(); _ = receipt(&m, "KIWI", [("MELK 1L", 2190)]); _ = receipt(&m, "REMA 1000", [("BRØD", 3990)], day: 2)
@@ -124,7 +170,7 @@ final class HouseholdTests: XCTestCase {
             var made: Set<UUID> = [], deleted: Set<UUID> = []
             for step in 0..<60 {
                 let p = phones[pick(3)]
-                switch pick(10) {
+                switch pick(11) {
                 case 0, 1, 2:
                     let g = Samples.make(pick(400)); var r = Receipt(projectID: p.data.everydayProjectID!, store: g.store, date: Date(timeIntervalSince1970: 1_780_000_000 + Double(step) * 3600), total: g.total)
                     r.lines = g.lines.map { ReceiptLine(raw: $0.0, name: $0.0, quantity: $0.1, total: $0.2) }; p.data.link(&r); p.data.receipts.append(r); made.insert(r.id)
@@ -132,13 +178,16 @@ final class HouseholdTests: XCTestCase {
                 case 4: if !p.data.receipts.isEmpty { p.data.receipts[pick(p.data.receipts.count)].note = "n\(step)" }
                 case 5: p.data.projects.append(Project(name: "P\(step)")); if !p.data.receipts.isEmpty { p.data.receipts[pick(p.data.receipts.count)].projectID = p.data.projects.last!.id }
                 case 6: if p.data.projects.count > 1 { p.data.projects.remove(at: pick(p.data.projects.count)); p.data.heal() }
-                case 7: p.data.budgets["mat"] = pick(9) * 1000; p.data.shopping.append(ShoppingItem(name: "v\(step)"))
+                case 7: p.data.budgets["mat"] = pick(9) * 1000; p.data.shopping.append(ShoppingItem(name: "v\(step)")); p.data.put(p.data.newMeal(Cookbook.dishes[pick(Cookbook.dishes.count)], day: 20270104 + pick(7))); let m = p.data.mealList[pick(p.data.mealList.count)]; if pick(3) == 0 { p.data.remove(meal: m.id) } else { p.data.shop(p.data.pantry(for: [m]), for: [m]) }
+                case 10:
+                    // Privat fram og tilbake. Bare egne prosjekter, slik appen også krever.
+                    if let i = p.data.projects.indices.first(where: { i in p.data.projects[i].id != p.data.everydayProjectID && !p.data.receipts.contains { $0.projectID == p.data.projects[i].id } }) { p.data.projects[i].isPrivate = p.data.projects[i].isPrivate == true ? nil : true }
                 case 8: if p.data.products.count > 1 { p.data.mergeProducts(p.data.products[0].id, into: p.data.products[1].id) }
                 default: rng.next() < 0.5 ? p.fetch() : p.push(limit: 1 + pick(6))
                 }
             }
             settle(phones); same(a, b); same(b, c)
-            let left = Set(a.data.receipts.map(\.id))
+            let left = Set(phones.flatMap { $0.data.receipts.map(\.id) })
             XCTAssertTrue(made.subtracting(deleted).isSubset(of: left), "frø \(seed)")
             let ids = Set(a.data.products.map(\.id))
             XCTAssertTrue(a.data.receipts.flatMap(\.lines).allSatisfy { $0.productID.map { ids.contains($0) } ?? true }, "frø \(seed)")

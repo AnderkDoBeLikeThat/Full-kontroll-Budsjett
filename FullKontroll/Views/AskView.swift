@@ -14,7 +14,7 @@ struct AskView: View {
                         TextField("Hvor mye brukte jeg på …", text: $text).submitLabel(.search).focused($focused).onSubmit(go)
                         if !text.isEmpty { Button { text = ""; answer = nil; focused = true } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Color.soft).frame(width: 36, height: 44) }.accessibilityLabel("Tøm") }
                         Button(action: go) { Image(systemName: "arrow.up").font(.headline).foregroundStyle(Color.onBrand).frame(width: 40, height: 40).background(Color.brand, in: Circle()) }.accessibilityLabel("Spør").disabled(text.isEmpty)
-                    }.padding(.leading, 16).padding(.trailing, 7).padding(.vertical, 6).background(Color.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                    }.padding(.leading, 16).padding(.trailing, 7).padding(.vertical, 6).surface(22)
                     if let a = answer { result(a) } else {
                         Text("Du kan for eksempel spørre").font(.subheadline.weight(.semibold)).foregroundStyle(Color.soft).padding(.top, 6)
                         ForEach(Ask.examples, id: \.self) { e in

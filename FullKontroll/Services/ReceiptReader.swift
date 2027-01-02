@@ -56,6 +56,22 @@ enum ReceiptReader {
         return Output(parsed: result, pages: pages)
     }
 
+    /// Leser en lønnsslipp tre ganger og sammenligner svarene.
+    static func readPayslip(_ images: [UIImage], findPaper: Bool, now: Date = Date(), progress: @escaping @Sendable (Int, String) -> Void = { _, _ in }) async -> (parsed: ParsedPayslip, pages: [UIImage]) {
+        await Task.detached(priority: .userInitiated) {
+            let pages = images.map { let i = $0.limited(to: 4000); return findPaper ? trustedPaper(i) : i }
+            let steps: [(String, (CGImage) -> CGImage)] = [("Leser lønnsslippen", { $0 }), ("Leser en gang til med bedre kontrast", { enhanced($0) ?? $0 }), ("Tar en siste kontroll", { sharpened($0) ?? $0 })]
+            var readings: [ParsedPayslip] = []
+            for (i, step) in steps.enumerated() {
+                progress(i + 1, step.0)
+                var all: [TextFragment] = []
+                for (n, p) in pages.enumerated() { autoreleasepool { if let cg = p.cgImage { all += recognize(step.1(cg)).map { var f = $0; f.page = n; return f } } } }
+                readings.append(PayslipParser.parse(fragments: all, now: now))
+            }
+            return (PayslipParser.combine(readings), pages)
+        }.value
+    }
+
     // MARK: Tekstgjenkjenning
 
     static func recognize(_ image: CGImage, correction: Bool = false) -> [TextFragment] {
@@ -166,7 +182,7 @@ enum ReceiptReader {
     // MARK: PDF
 
     static func pages(ofPDF url: URL, limit: Int = 12) -> [UIImage] {
-        guard let doc = PDFDocument(url: url) else { return [] }
+        guard let doc = PDFDocument(url: url), !doc.isLocked else { return [] }
         return (0..<min(doc.pageCount, limit)).compactMap { i in
             guard let p = doc.page(at: i) else { return nil }
             let b = p.bounds(for: .mediaBox)

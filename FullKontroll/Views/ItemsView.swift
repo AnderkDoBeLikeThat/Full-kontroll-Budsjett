@@ -16,6 +16,11 @@ enum RangePreset: String, CaseIterable, Identifiable {
         case .custom: return .days(from, to)
         }
     }
+    static func matching(_ period: Period?) -> (preset: RangePreset, from: Date, to: Date) {
+        let now = Date()
+        let p: RangePreset = period == nil ? .all : allCases.first { $0 != .custom && $0 != .all && $0.period(now, now) == period } ?? .custom
+        return (p, period?.start ?? Fmt.calendar.date(byAdding: .month, value: -1, to: now)!, period?.lastDay ?? now)
+    }
 }
 
 struct RangePicker: View {
@@ -49,14 +54,15 @@ struct ItemsView: View {
     @State private var merging = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: store.path(.items)) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     if store.data.products.isEmpty {
                         Empty(symbol: "chart.bar.fill", title: "Varene dine havner her", text: "Når du legger inn kvitteringer, samles like varer med mengde og sum, uansett butikk.", button: "Legg til kvittering") { store.scan = ScanRequest() }
                     } else {
                         RangePicker(preset: $preset, from: $from, to: $to)
-                        ItemsList(period: preset.period(from, to), project: project, query: query, header: true)
+                        if query.isEmpty, !store.data.unsorted.isEmpty { UnsortedRow() }
+                        ItemsList(period: preset.period(from, to), project: project, query: query, header: true, folders: true)
                         links
                     }
                 }.padding(20)
@@ -66,7 +72,7 @@ struct ItemsView: View {
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        Picker("Prosjekt", selection: $project) { Text("Alle prosjekter").tag(UUID?.none); ForEach(store.data.projects) { Text($0.name).tag(UUID?.some($0.id)) } }
+                        Picker("Prosjekt", selection: $project) { Text("Alle prosjekter").tag(UUID?.none); ForEach(store.data.projects) { Text($0.label).tag(UUID?.some($0.id)) } }
                     } label: { Label(store.data.project(project)?.name ?? "Alle prosjekter", systemImage: project == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
                 }
             }
@@ -83,8 +89,10 @@ struct ItemsView: View {
             }
             NavigationLink(value: Route.prices) { ListRow(title: "Prisene dine", subtitle: "Hva har blitt dyrere, og hvor er det billigst?", chevron: true) { Badge(symbol: "chart.line.uptrend.xyaxis", color: .tint(2)) } }.padding(.vertical, 8)
             Divider().overlay(Color.line).padding(.leading, 52)
+            NavigationLink(value: Route.meals) { ListRow(title: "Middager", subtitle: "Ukeplan, oppskrifter og statistikk", chevron: true) { Badge(symbol: "fork.knife", color: .tint(1)) } }.padding(.vertical, 8)
+            Divider().overlay(Color.line).padding(.leading, 52)
             NavigationLink(value: Route.shopping) { ListRow(title: "Handleliste", subtitle: "Med pris og billigste butikk", chevron: true) { Badge(symbol: "checklist", color: .tint(0)) } }.padding(.vertical, 8)
-        }.buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 4).background(Color.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous)).padding(.top, 6)
+        }.buttonStyle(.plain).padding(.horizontal, 14).padding(.vertical, 4).surface().padding(.top, 6)
     }
 }
 
@@ -95,9 +103,12 @@ struct ItemsList: View {
     var project: UUID?
     var query = ""
     var header = false
+    /// Vis de store mappene først, for eksempel «Byggevarehandel».
+    var folders = false
+    var area: Catalog.Area?
 
     var body: some View {
-        let all = store.data.groupStats(in: period, project: project)
+        let all = store.data.groupStats(in: period, project: project).filter { g in area.map { Catalog.area(department: g.group.department) == $0 } ?? true }
         let stats = query.isEmpty ? all : filter(all)
         if stats.isEmpty {
             Empty(symbol: "shippingbox", title: query.isEmpty ? "Ingen varer i perioden" : "Ingen treff på «\(query)»", text: query.isEmpty ? "Velg en annen periode." : "Prøv et kortere ord eller en annen periode.")
@@ -112,6 +123,8 @@ struct ItemsList: View {
             if !query.isEmpty {
                 let products = stats.flatMap { g in g.products }
                 RowCard(items: products) { p in productRow(p) }
+            } else if folders && Set(stats.map { Catalog.area(department: $0.group.department) }).count > 1 {
+                areas(stats, total)
             } else {
                 let order = Dictionary(grouping: stats, by: { $0.group.department }).map { (name: $0.key, groups: $0.value, sum: $0.value.reduce(0) { $0 + $1.total }) }.sorted { $0.sum > $1.sum }
                 ForEach(order, id: \.name) { d in
@@ -119,12 +132,35 @@ struct ItemsList: View {
                         Text(d.name).font(.headline).accessibilityAddTraits(.isHeader); Spacer()
                         Text(Fmt.kr(d.sum, exact: false)).font(.subheadline).foregroundStyle(Color.soft).monospacedDigit()
                     }.padding(.top, 8)
-                    RowCard(items: d.groups) { g in
-                        NavigationLink(value: Route.group(g.id, period, project)) {
-                            ListRow(title: g.group.name, subtitle: Analytics.quantityText(g.quantities) + (g.products.count > 1 ? ", \(g.products.count) ulike" : ""), value: Fmt.kr(g.total), chevron: true) { EmojiBadge(emoji: g.group.emoji) }
-                        }.buttonStyle(.plain)
-                    }
+                    ForEach(d.groups) { g in GroupCard(g: g, period: period, project: project) }
                 }
+            }
+        }
+    }
+
+    private struct AreaStat: Identifiable { var area: Catalog.Area; var groups: [GroupStat]; var sum: Ore; var id: String { area.id } }
+
+    private func areas(_ stats: [GroupStat], _ total: Ore) -> some View {
+        let list = Dictionary(grouping: stats) { Catalog.area(department: $0.group.department) }.map { AreaStat(area: $0.key, groups: $0.value, sum: $0.value.reduce(0) { $0 + $1.total }) }.sorted { $0.sum > $1.sum }
+        return VStack(spacing: 12) {
+            ForEach(list) { a in
+                NavigationLink(value: Route.area(a.area, period, project)) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 14) {
+                            Badge(symbol: a.area.symbol, color: .tint(a.area.color), size: 48, solid: true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(a.area.rawValue).font(.headline)
+                                Text(a.groups.prefix(3).map(\.group.name).joined(separator: ", ")).font(.subheadline).foregroundStyle(Color.soft).lineLimit(1)
+                            }
+                            Spacer(minLength: 6)
+                            Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.soft.opacity(0.7)).accessibilityHidden(true)
+                        }
+                        HStack(spacing: 14) {
+                            Text(Fmt.kr(a.sum, exact: false)).font(.title3.weight(.bold)).monospacedDigit().fixedSize()
+                            Meter(value: Double(a.sum) / Double(max(1, total)), color: .tint(a.area.color), height: 7)
+                        }
+                    }.card().accessibilityElement(children: .combine)
+                }.buttonStyle(.plain)
             }
         }
     }
@@ -144,6 +180,96 @@ struct ItemsList: View {
             }
             return hits.isEmpty ? nil : GroupStat(group: g.group, products: hits)
         }
+    }
+}
+
+/// Varene i en gruppe, hver for seg: 48x98, 48x98 impregnert og 48x68 hvit er tre ulike varer.
+struct GroupCard: View {
+    var g: GroupStat
+    var period: Period?
+    var project: UUID?
+    private let limit = 5
+    var body: some View {
+        // Varer appen ikke kjenner, står med sitt eget navn. Gruppen sier ingenting om dem.
+        let loose = Catalog.looseGroups.contains(g.group.name)
+        VStack(spacing: 0) {
+            if g.products.count > 1 && !loose {
+                NavigationLink(value: Route.group(g.id, period, project)) {
+                    HStack(spacing: 8) {
+                        Text(g.group.emoji).accessibilityHidden(true)
+                        Text(g.group.name).font(.subheadline.weight(.semibold)); Spacer(minLength: 8)
+                        Text(Fmt.kr(g.total, exact: false)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.soft.opacity(0.7)).accessibilityHidden(true)
+                    }.foregroundStyle(Color.brand).frame(minHeight: 42).contentShape(Rectangle())
+                }.buttonStyle(.plain)
+                Divider().overlay(Color.line)
+            }
+            ForEach(g.products.prefix(loose ? 50 : limit)) { p in
+                NavigationLink(value: Route.product(p.id)) {
+                    ListRow(title: p.product.name, subtitle: Analytics.quantityText(p.quantities) + (g.products.count == 1 && !loose ? ", " + g.group.name.lowercased() : p.stores > 1 ? " fra \(p.stores) butikker" : ""), value: Fmt.kr(p.total, exact: false), chevron: true) { EmojiBadge(emoji: g.group.emoji) }
+                }.buttonStyle(.plain).padding(.vertical, 8)
+                if p.id != g.products.prefix(loose ? 50 : limit).last?.id { Divider().overlay(Color.line).padding(.leading, 52) }
+            }
+            if !loose && g.products.count > limit {
+                Divider().overlay(Color.line)
+                NavigationLink(value: Route.group(g.id, period, project)) { Text("Se alle \(g.products.count)").font(.subheadline.weight(.semibold)).foregroundStyle(Color.brand).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.plain)
+            }
+        }.padding(.horizontal, 14).padding(.vertical, 4).surface()
+    }
+}
+
+/// Alt i én stor mappe, for eksempel Byggevarehandel.
+struct AreaDetail: View {
+    @EnvironmentObject var store: Store
+    var area: Catalog.Area
+    var project: UUID?
+    @State private var preset: RangePreset
+    @State private var from: Date
+    @State private var to: Date
+    @State private var query = ""
+
+    init(area: Catalog.Area, period: Period?, project: UUID?) {
+        self.area = area; self.project = project
+        let r = RangePreset.matching(period)
+        _preset = State(initialValue: r.preset); _from = State(initialValue: r.from); _to = State(initialValue: r.to)
+    }
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                RangePicker(preset: $preset, from: $from, to: $to)
+                ItemsList(period: preset.period(from, to), project: project, query: query, header: true, area: area)
+            }.padding(20)
+        }.screen().navigationTitle(area.rawValue).navigationBarTitleDisplayMode(.large).searchable(text: $query, prompt: "Søk i \(area.rawValue.lowercased())")
+    }
+}
+
+struct UnsortedRow: View {
+    @EnvironmentObject var store: Store
+    var body: some View {
+        let n = store.data.unsorted.count
+        NavigationLink(value: Route.unsorted) {
+            ListRow(title: n == 1 ? "1 ny vare" : "\(n) nye varer", subtitle: "Registrert automatisk. Finn dem hos butikken hvis du vil.", chevron: true) { Badge(symbol: "questionmark", color: .warn) }.card(12)
+        }.buttonStyle(.plain)
+    }
+}
+
+/// Varer appen ikke kjenner. Et trykk, velg gruppe, ferdig.
+struct UnsortedView: View {
+    @EnvironmentObject var store: Store
+    @State private var editing: Product?
+    var body: some View {
+        let list = store.data.unsorted
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                if list.isEmpty { Empty(symbol: "checkmark.circle.fill", title: "Alt er sortert", text: "Når appen møter en vare den ikke kjenner, spør den deg her.") } else {
+                    Text("Disse er registrert med navnet fra kvitteringen. Trykk på en for å se den på kvitteringen og finne den hos butikken. Appen husker svaret.").font(.subheadline).foregroundStyle(Color.soft)
+                    RowCard(items: list) { p in
+                        let s = store.data.stat(for: p.id)
+                        Button { editing = p } label: { ListRow(title: p.name, subtitle: s?.purchases.first?.store, value: s.map { Fmt.kr($0.total) }, chevron: true) { EmojiBadge(emoji: Catalog.info(p.group).emoji) } }.buttonStyle(.plain)
+                    }
+                }
+            }.padding(20)
+        }.screen().navigationTitle("Nye varer").navigationBarTitleDisplayMode(.large).sheet(item: $editing) { UnknownItem(product: $0).environmentObject(store) }
     }
 }
 
@@ -174,10 +300,8 @@ struct GroupDetail: View {
 
     init(name: String, period: Period?, project: UUID?) {
         self.name = name; self.project = project
-        _from = State(initialValue: period?.start ?? Fmt.calendar.date(byAdding: .month, value: -1, to: Date())!)
-        _to = State(initialValue: period?.lastDay ?? Date())
-        let now = Date()
-        _preset = State(initialValue: period == nil ? .all : RangePreset.allCases.first { $0 != .custom && $0 != .all && $0.period(now, now) == period } ?? .custom)
+        let r = RangePreset.matching(period)
+        _preset = State(initialValue: r.preset); _from = State(initialValue: r.from); _to = State(initialValue: r.to)
     }
 
     var body: some View {
@@ -210,6 +334,7 @@ struct ProductDetail: View {
     var id: UUID
     @State private var editing = false
     @State private var merging = false
+    @State private var finding = false
 
     var body: some View {
         ScrollView {
@@ -232,15 +357,19 @@ struct ProductDetail: View {
                         }.buttonStyle(.plain)
                     }
                     names(s.product)
+                    if let l = s.product.link, let u = URL(string: l) { Link(destination: u) { Label("Se varen på nettsiden", systemImage: "safari") }.buttonStyle(PrimaryButton(quiet: true)) }
+                    else { Button { finding = true } label: { Label("Finn varen hos \(s.purchases.first?.store ?? "butikken")", systemImage: "magnifyingglass") }.buttonStyle(PrimaryButton(quiet: true)) }
                 }.padding(20)
             }
         }
         .screen().navigationBarTitleDisplayMode(.inline)
         .toolbar { ToolbarItem(placement: .primaryAction) { Menu {
             Button { editing = true } label: { Label("Endre navn og gruppe", systemImage: "pencil") }
+            Button { finding = true } label: { Label("Finn varen hos butikken", systemImage: "magnifyingglass") }
             Button { merging = true } label: { Label("Slå sammen med en annen vare", systemImage: "arrow.triangle.merge") }
         } label: { Label("Mer", systemImage: "ellipsis.circle") } } }
         .sheet(isPresented: $editing) { if let p = store.data.product(id) { ProductEditor(product: p).environmentObject(store) } }
+        .sheet(isPresented: $finding) { if let p = store.data.product(id) { FindProduct(product: p).environmentObject(store) } }
         .sheet(isPresented: $merging) { if let p = store.data.product(id) { MergePicker(product: p) { dismiss() }.environmentObject(store) } }
     }
 
@@ -292,6 +421,7 @@ struct ProductEditor: View {
     var body: some View {
         NavigationStack {
             List {
+                Section { ReceiptPeek(product: product.id, height: 170).listRowInsets(EdgeInsets()).listRowBackground(Color.clear) }
                 Section("Navn") { TextField("Navn", text: $product.name) }
                 Section("Gruppe") {
                     let own = store.data.customGroups.filter { query.isEmpty || $0.lowercased().contains(query.lowercased()) }
@@ -307,7 +437,7 @@ struct ProductEditor: View {
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Avbryt") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button("Lagre") {
-                        store.update { d in if let i = d.products.firstIndex(where: { $0.id == product.id }) { d.products[i].name = product.name; d.products[i].group = product.group; d.products[i].edited = true } }; dismiss()
+                        var more = 0; store.update { more = $0.teach(product) }; if more > 0 { store.say(more == 1 ? "Én lignende vare er også flyttet" : "\(more) lignende varer er også flyttet") }; dismiss()
                     }.disabled(product.name.trimmingCharacters(in: .whitespaces).isEmpty) }
                 }
         }
@@ -345,21 +475,17 @@ struct MergeView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
+            VStack(spacing: 14) {
                 if let (a, b) = store.data.mergeSuggestions(limit: 1).first {
                     Spacer(minLength: 0)
                     Text("Er dette samme vare?").font(.title2.weight(.bold))
-                    VStack(spacing: 10) { box(a); Image(systemName: "equal").font(.title3.weight(.bold)).foregroundStyle(Color.soft).accessibilityHidden(true); box(b) }.id(a.id.uuidString + b.id.uuidString)
+                    ScrollView { VStack(spacing: 10) { ReceiptPeek(product: a.id, height: 130); Image(systemName: "equal").font(.title3.weight(.bold)).foregroundStyle(Color.soft).accessibilityHidden(true); ReceiptPeek(product: b.id, height: 130) } }.id(a.id.uuidString + b.id.uuidString)
                     Spacer(minLength: 0)
                     Button("Ja, slå dem sammen") { withAnimation { store.update { $0.mergeProducts(b.id, into: a.id) } }; Haptic.success() }.buttonStyle(PrimaryButton())
                     Button("Nei, de er forskjellige") { withAnimation { store.update { $0.notSame.append(ProductPair(a.id, b.id)) } }; Haptic.tap() }.buttonStyle(PrimaryButton(quiet: true))
                 } else { Spacer(); Empty(symbol: "checkmark.circle.fill", title: "Alt er sortert", text: "Du får nye forslag når appen finner varer som ligner.", button: "Ferdig") { dismiss() }; Spacer() }
             }.padding(20).screen().toolbar { ToolbarItem(placement: .cancellationAction) { Button("Lukk") { dismiss() } } }
         }
-    }
-    private func box(_ p: Product) -> some View {
-        let s = store.data.stat(for: p.id)
-        return ListRow(title: p.name, subtitle: s.map { $0.purchases.first.map { $0.store } ?? "" }, value: s.map { Fmt.kr($0.total) }, valueNote: s.map { Analytics.quantityText($0.quantities) }) { EmojiBadge(emoji: Catalog.info(p.group).emoji) }.card()
     }
 }
 
@@ -397,67 +523,5 @@ struct PricesView: View {
                 NavigationLink(value: Route.product(x.id)) { changeRow(x) }.buttonStyle(.plain)
             }
         }
-    }
-}
-
-struct ShoppingView: View {
-    @EnvironmentObject var store: Store
-    @State private var text = ""
-    @FocusState private var focused: Bool
-    var body: some View {
-        let items = store.data.shopping
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                entryField
-                let hints = QuickEntry.suggestions(text, data: store.data, limit: 5)
-                if !hints.isEmpty { Flow { ForEach(hints) { p in Button { append(p.name, p.id) } label: { Chip(text: p.name) }.buttonStyle(.plain) } } }
-                if items.isEmpty { Empty(symbol: "checklist", title: "Handlelisten er tom", text: "Skriv inn en vare. Har du kjøpt den før, ser du hva den kostet og hvor den var billigst.") } else {
-                    let sum = expected(items)
-                    if sum > 0 { Text("Omtrent \(Fmt.kr(sum, exact: false)) ut fra det du har betalt før").font(.subheadline).foregroundStyle(Color.soft) }
-                    RowCard(items: items.filter { !$0.done } + items.filter { $0.done }) { i in row(i) }
-                    if items.contains(where: \.done) { Button("Fjern det som er krysset av", action: clearDone).frame(maxWidth: .infinity, minHeight: 44).font(.subheadline.weight(.semibold)) }
-                }
-            }.padding(20)
-        }.hideKeyboardOnScroll().screen().navigationTitle("Handleliste").navigationBarTitleDisplayMode(.large)
-    }
-
-    private var entryField: some View {
-        HStack(spacing: 10) {
-            TextField("Legg til vare", text: $text).focused($focused).submitLabel(.done).onSubmit(add).padding(.horizontal, 14).frame(minHeight: 48).background(Color.card, in: RoundedRectangle(cornerRadius: 14))
-            Button(action: add) { Image(systemName: "plus").font(.headline).foregroundStyle(Color.onBrand).frame(width: 48, height: 48).background(Color.brand, in: RoundedRectangle(cornerRadius: 14)) }.accessibilityLabel("Legg til")
-        }
-    }
-
-    private func expected(_ items: [ShoppingItem]) -> Ore {
-        var sum: Ore = 0
-        for i in items where !i.done { if let p = price(i) { sum += Int((Double(p.price) * i.quantity).rounded()) } }
-        return sum
-    }
-
-    private func clearDone() { withAnimation { store.update { d in d.shopping.removeAll { $0.done } } } }
-
-    private func price(_ i: ShoppingItem) -> StorePrice? { i.productID.flatMap { store.data.cheapest($0) } }
-
-    private func row(_ i: ShoppingItem) -> some View {
-        let p = price(i)
-        return HStack(spacing: 10) {
-            Button { withAnimation { set(i.id) { $0.done.toggle() } }; Haptic.tap() } label: {
-                ListRow(title: i.name, subtitle: p.map { "Billigst sist hos \($0.store), \(Fmt.kr($0.price))" }) { Image(systemName: i.done ? "checkmark.circle.fill" : "circle").font(.system(size: 26)).foregroundStyle(i.done ? Color.brand : Color.soft).frame(width: 40) }.opacity(i.done ? 0.5 : 1)
-            }.buttonStyle(.plain).accessibilityAddTraits(i.done ? .isSelected : [])
-            Menu {
-                Stepper("Antall", value: Binding(get: { i.quantity }, set: { v in set(i.id) { $0.quantity = max(1, v) } }))
-                ForEach([1.0, 2, 3, 4, 5, 6, 10], id: \.self) { n in Button(Fmt.number(n)) { set(i.id) { $0.quantity = n } } }
-                Button("Fjern", role: .destructive) { withAnimation { store.update { $0.shopping.removeAll { $0.id == i.id } } } }
-            } label: { Text(Fmt.number(i.quantity)).font(.headline).monospacedDigit().frame(minWidth: 44, minHeight: 44).background(Color.raised, in: RoundedRectangle(cornerRadius: 12)) }.accessibilityLabel("Antall \(Fmt.number(i.quantity))")
-        }
-    }
-
-    private func set(_ id: UUID, _ f: (inout ShoppingItem) -> Void) { store.update { d in if let i = d.shopping.firstIndex(where: { $0.id == id }) { f(&d.shopping[i]) } } }
-    private func append(_ n: String, _ p: UUID?, _ q: Double = 1) { withAnimation { store.update { $0.shopping.append(ShoppingItem(name: n, quantity: q, productID: p)) } }; text = "" }
-    private func add() {
-        let parsed = QuickEntry.parse(text, data: store.data).lines
-        if parsed.isEmpty { let t = text.trimmingCharacters(in: .whitespaces); if !t.isEmpty { append(t.capitalizedFirst, nil) } }
-        for l in parsed { append(store.data.product(l.productID)?.name ?? l.name, l.productID, l.quantity) }
-        focused = true
     }
 }
